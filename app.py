@@ -4755,7 +4755,14 @@ def epoch_composition_data(
                           AND lps.chant_uuid IS NOT NULL
                           {cycle_clause}
                           {wkday_clause}
-                        ORDER BY lps.option_num
+                        ORDER BY lps.option_num,
+                                 -- One slot can carry the authority's own row plus
+                                 -- twins from other books (GM, GNM1's English local
+                                 -- chant) under the same authority; show the
+                                 -- authority's own engraving, never a local adaptation.
+                                 (lps.book = :csrc) DESC,
+                                 (lps.chant_uuid LIKE 'local:%') ASC,
+                                 lps.text_id
                     """), {'try_slug': try_slug, 'part': part_code, 'csrc': chant_source, **cycle_params, **wkday_params}
                     ).mappings().fetchall()
                     if c_rows:
