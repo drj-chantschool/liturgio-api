@@ -504,3 +504,33 @@ readUrl();
 syncControls();
 refresh();
 qInput.focus();
+
+// ── Context menu: right-click a row (or a version inside it) → Compose ───────
+const ctxMenu = document.createElement('div');
+ctxMenu.className = 'cb-ctx';
+ctxMenu.hidden = true;
+document.body.appendChild(ctxMenu);
+
+function hideCtxMenu() { ctxMenu.hidden = true; }
+
+resultsEl.addEventListener('contextmenu', e => {
+  const li = e.target.closest('.cb-row');
+  if (!li) return;
+  e.preventDefault();
+  // Inside an open row, compose from the version under the pointer
+  const vEl = e.target.closest('.cb-version')?.querySelector('[data-uuid]');
+  const p = new URLSearchParams({ group: li.dataset.key });
+  if (vEl) p.set('uuid', vEl.dataset.uuid);
+  const label = vEl ? 'Compose from this version' : 'Compose from this chant';
+  ctxMenu.innerHTML = `<a href="/compose?${esc(p.toString())}" target="_blank" rel="noopener">${label} ↗</a>`;
+  ctxMenu.hidden = false;
+  const { innerWidth: w, innerHeight: h } = window;
+  const r = ctxMenu.getBoundingClientRect();
+  ctxMenu.style.left = Math.min(e.clientX, w - r.width - 4) + 'px';
+  ctxMenu.style.top  = Math.min(e.clientY, h - r.height - 4) + 'px';
+});
+ctxMenu.addEventListener('click', hideCtxMenu);
+document.addEventListener('click', e => { if (!ctxMenu.contains(e.target)) hideCtxMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtxMenu(); });
+window.addEventListener('scroll', hideCtxMenu, true);
+window.addEventListener('blur', hideCtxMenu);

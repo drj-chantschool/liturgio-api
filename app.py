@@ -5387,6 +5387,10 @@ def sources_page():
 def assignments_page():
     return FileResponse(os.path.join(_STATIC_DIR, "assignments.html"))
 
+@app.get("/compose")
+def compose_page():
+    return FileResponse(os.path.join(_STATIC_DIR, "compose.html"))
+
 @app.get("/mergers")
 def mergers_page():
     return FileResponse(os.path.join(_STATIC_DIR, "mergers.html"))

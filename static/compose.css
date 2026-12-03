@@ -1,0 +1,38 @@
+/* Compose page: reuses the #compose-panel / .cp-* / .sim-* rules from assignments.css */
+#compose-page {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+#compose-page #compose-panel {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.cp-source-line {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-bottom: 0.6rem;
+}
+
+.cp-text-ref {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.75rem;
+  background: var(--editor-bg);
+}
+
+.cp-text-ref-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
+.cp-tsrc-empty {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--text-muted);
+}

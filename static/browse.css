@@ -305,3 +305,24 @@
   .cb-detail { padding: 0.6rem 0.5rem 0.8rem; }
   .cb-vmeta .actions { margin-left: 0; flex-wrap: wrap; }
 }
+
+/* ── Row context menu ──────────────────────────────────────────────────── */
+.cb-ctx {
+  position: fixed;
+  z-index: 1000;
+  min-width: 12rem;
+  padding: 0.25rem 0;
+  background: var(--editor-bg, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.cb-ctx[hidden] { display: none; }
+.cb-ctx a {
+  display: block;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+  color: var(--text);
+  text-decoration: none;
+}
+.cb-ctx a:hover { background: var(--accent-lt, rgba(0,0,0,0.06)); }

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liturgio — Compose</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/auth.js?v=2"></script>
+  <link rel="stylesheet" href="/static/gr-index.css">
+  <link rel="stylesheet" href="/static/assignments.css">
+  <link rel="stylesheet" href="/static/compose.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Liturgio — Compose</h1>
+    <nav id="page-nav">
+      <a href="/">Chant Browser</a>
+      <a href="/editor">Chant Editor</a>
+      <a href="/sources">Source Review</a>
+      <a href="/assignments">Assignment Review</a>
+      <a href="/mergers">Merge Manager</a>
+      <a href="/gr-index">Index Review</a>
+      <a href="/intake">Intake</a>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/day">Day View</a>
+    </nav>
+  </header>
+
+  <main id="compose-page">
+    <div id="cp-source-line" class="cp-source-line"></div>
+
+    <div id="compose-panel">
+      <div class="pane-label">
+        New composition
+        <button id="cp-find-similar" class="btn-secondary btn-sm" style="margin-left:auto">Find similar texts</button>
+      </div>
+
+      <!-- Text chosen via "Find similar" (or handed over from Assignment Review) -->
+      <div id="cp-text-ref" class="cp-text-ref" hidden>
+        <div class="cp-text-ref-meta" id="cp-text-ref-meta"></div>
+        <div class="cw-text-cols">
+          <div class="cw-text-col">
+            <div class="cw-text-lang">Latin</div>
+            <div id="cp-text-latin" class="cw-text-body"></div>
+          </div>
+          <div class="cw-text-col">
+            <div class="cw-text-lang">English</div>
+            <div id="cp-text-english" class="cw-text-body"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="cp-form">
+
+        <!-- Chant group mode -->
+        <div class="cp-group-mode-row">
+          <fieldset class="cp-fieldset">
+            <legend>Chant group</legend>
+            <label class="cp-radio-label">
+              <input type="radio" name="cp-group-mode" value="new"> New group
+            </label>
+            <label class="cp-radio-label">
+              <input type="radio" name="cp-group-mode" value="derived" checked> Derived from source
+            </label>
+          </fieldset>
+          <div id="cp-canonical-name-wrap" class="cp-field-row" hidden>
+            <label class="cp-label">Group name
+              <input type="text" id="cp-canonical-name" class="cp-input" placeholder="Canonical name for new group…">
+            </label>
+          </div>
+        </div>
+
+        <!-- Metadata fields -->
+        <div class="cp-fields-grid">
+          <label class="cp-label">Version
+            <input type="text" id="cp-version" class="cp-input" value="english">
+          </label>
+          <label class="cp-label">Incipit
+            <input type="text" id="cp-incipit" class="cp-input" placeholder="First words…">
+          </label>
+          <label class="cp-label">Office part
+            <input type="text" id="cp-office-part" class="cp-input" placeholder="in / gr / al…">
+          </label>
+          <label class="cp-label">Mode
+            <input type="text" id="cp-mode" class="cp-input" placeholder="1–8…" style="width:5rem">
+          </label>
+          <div class="cp-label" style="grid-column: 1 / -1">Translation sources
+            <div id="cp-translation-sources-list" class="cp-tsrc-list"></div>
+          </div>
+          <label class="cp-label">Text exact
+            <select id="cp-is-text-exact" class="cp-input">
+              <option value="1">Verbatim</option>
+              <option value="0">Adapted</option>
+            </select>
+          </label>
+          <label class="cp-label">Derived from UID
+            <input type="text" id="cp-derived-from-uid" class="cp-input" placeholder="gregobase:… or local:…">
+          </label>
+          <label class="cp-label">Transcriber
+            <input type="text" id="cp-transcriber" class="cp-input" value="Doctor J">
+          </label>
+          <label class="cp-label">Status
+            <select id="cp-status" class="cp-input">
+              <option value="draft">Draft</option>
+              <option value="reviewed">Reviewed</option>
+              <option value="published">Published</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- GABC editor -->
+        <div class="pane-label" style="margin-top:0.75rem">GABC</div>
+        <textarea id="cp-gabc" rows="14" spellcheck="false" placeholder="Paste or edit GABC here…"></textarea>
+
+        <div class="cp-save-row">
+          <button id="cp-save-btn" class="btn-primary">Save composition</button>
+          <span id="cp-msg"></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Find similar texts: modal overlay -->
+  <div id="similar-modal" class="sim-overlay" hidden>
+    <div id="sim-panel" class="sim-panel" role="dialog" aria-modal="true" aria-labelledby="sim-modal-title">
+      <div class="sim-header">
+        <span id="sim-modal-title" class="sim-title">Similar texts</span>
+        <button id="sim-close" class="sim-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="sim-search-row">
+        <input type="text" id="sim-query" class="sim-query-input" placeholder="Latin text to match…">
+        <button id="sim-search-btn" class="btn-primary btn-sm">Search</button>
+      </div>
+      <div id="sim-status" class="sim-status"></div>
+      <ul id="sim-results" class="sim-results"></ul>
+    </div>
+  </div>
+</div>
+
+<script src="/static/compose.js"></script>
+</body>
+</html>

@@ -82,12 +82,6 @@ const simSearchBtn     = $('sim-search-btn');
 const simStatus        = $('sim-status');
 const simResults       = $('sim-results');
 
-const cpTsrcList       = $('cp-translation-sources-list');
-const composePanel     = $('compose-panel');
-const cpCancelBtn      = $('cp-cancel-btn');
-const cpSaveBtn        = $('cp-save-btn');
-const cpMsg            = $('cp-msg');
-const cpGabc           = $('cp-gabc');
 
 // Source review sub-pane refs
 const cwTextSrcBadge    = $('cw-text-src-badge');
@@ -601,7 +595,6 @@ async function selectEpoch(slug) {
   partChips.innerHTML = '';
   $('part-service-tabs').hidden = true;
   composeWorkflow.hidden = true;
-  composePanel.hidden = true;
   sectionImagesCol.hidden = true;
   sectionImages.innerHTML = '';
 
@@ -771,7 +764,6 @@ async function selectPart(partCode, epochSlug, cycleSun, cycleWkday, wkday) {
   state.selectedTextOption = null;
   state.selectedChantOption = null;
   state.workflowData = null;
-  composePanel.hidden = true;
 
   // Update active chip
   const key = chipKey(state.selectedPartEpoch, partCode, state.selectedCycleSun, state.selectedCycleWkday, state.selectedWkday);
@@ -1157,137 +1149,23 @@ simQuery.addEventListener('keydown', e => {
   if (e.key === 'Enter') runSimilarSearch();
 });
 
-// ── Composition panel ─────────────────────────────────────────────────────────
-// ── Translation source checkboxes ─────────────────────────────────────────────
-const _tsrcOptions = new Map();  // translation_source_code → TextSourceOption
-
-function buildSourceCitation(opt) {
-  if (opt.printed_page_num) return `${opt.display_name || opt.translation_source_code} p.${opt.printed_page_num}`;
-  if (opt.text_src)         return opt.text_src;
-  return opt.display_name || opt.translation_source_code;
-}
-
-function checkedSourceOptions() {
-  return [...cpTsrcList.querySelectorAll('input[type="checkbox"]:checked')]
-    .map(cb => _tsrcOptions.get(cb.value))
-    .filter(Boolean);
-}
-
+// ── Compose (opens /compose in a new tab) ─────────────────────────────────────
+// The chant, part, current text and text-source options are handed over through
+// a one-shot localStorage entry; compose.js reads and removes it.
 cwComposeBtn.addEventListener('click', openCompose);
-cpCancelBtn.addEventListener('click', () => { composePanel.hidden = true; });
-
-// Show/hide canonical name field based on group mode
-document.addEventListener('change', e => {
-  if (e.target.name === 'cp-group-mode') {
-    $('cp-canonical-name-wrap').hidden = (e.target.value === 'derived');
-  }
-});
 
 function openCompose() {
-  const chant = state.workflowData?.chant;
-
-  // Pre-populate from chant source
-  cpGabc.value = chant?.gabc_body || '';
-  $('cp-incipit').value   = chant?.incipit  || '';
-  $('cp-mode').value      = chant?.mode     || '';
-  $('cp-version').value   = 'english';
-  $('cp-derived-from-uid').value = chant?.chant_uuid || '';
-  $('cp-office-part').value = state.selectedPart || '';
-  // Render translation source checkboxes
-  _tsrcOptions.clear();
-  cpTsrcList.innerHTML = '';
-  const currentTsrc = state.workflowData?.text?.translation_source_code;
-  for (const opt of (state.workflowData?.text_source_options || [])) {
-    _tsrcOptions.set(opt.translation_source_code, opt);
-    const lbl = document.createElement('label');
-    lbl.className = 'cp-tsrc-item';
-    lbl.title = buildSourceCitation(opt);
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.value = opt.translation_source_code;
-    cb.checked = (opt.translation_source_code === currentTsrc);
-    lbl.appendChild(cb);
-    lbl.appendChild(document.createTextNode(' ' + (opt.short_code || opt.display_name || opt.translation_source_code)));
-    cpTsrcList.appendChild(lbl);
-  }
-  $('cp-transcriber').value = 'Doctor J';
-  $('cp-status').value = 'draft';
-  $('cp-canonical-name').value = chant?.incipit || '';
-  $('cp-is-text-exact').value = '1';
-
-  // Default to "derived" group mode
-  document.querySelectorAll('[name="cp-group-mode"]').forEach(r => {
-    r.checked = (r.value === 'derived');
-  });
-  $('cp-canonical-name-wrap').hidden = true;
-
-  cpMsg.textContent = '';
-  cpMsg.className = '';
-  composePanel.hidden = false;
-  composePanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-function parseGabcHeader(gabc) {
-  const header = gabc.split('%%')[0] || '';
-  const result = {};
-  for (const line of header.split('\n')) {
-    const m = line.match(/^([\w-]+):(.*?);\s*$/);
-    if (m) result[m[1]] = m[2].trim();
-  }
-  return result;
-}
-
-cpSaveBtn.addEventListener('click', saveComposition);
-
-async function saveComposition() {
-  const gabc = cpGabc.value.trim();
-  if (!gabc) { showMsg('GABC cannot be empty.', 'error'); return; }
-
-  const groupMode = document.querySelector('[name="cp-group-mode"]:checked')?.value || 'new';
-  if (groupMode === 'derived' && !$('cp-derived-from-uid').value.trim()) {
-    showMsg('Derived from UID is required when using "Derived from source".', 'error');
-    return;
-  }
-  if (groupMode === 'new' && !$('cp-canonical-name').value.trim()) {
-    showMsg('Group name is required for a new group.', 'error');
-    return;
-  }
-
-  cpSaveBtn.disabled = true;
-  showMsg('Saving…', '');
-
+  const wd = state.workflowData;
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   try {
-    await api('/api/local_chants', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gabc,
-        version:                $('cp-version').value.trim() || 'english',
-        incipit:                $('cp-incipit').value.trim() || null,
-        office_part:            $('cp-office-part').value.trim() || null,
-        mode:                   $('cp-mode').value.trim() || null,
-        transcriber:            $('cp-transcriber').value.trim() || 'Doctor J',
-        translation_source_code: checkedSourceOptions()[0]?.translation_source_code || null,
-        source_citation:         checkedSourceOptions().map(buildSourceCitation).join('; ') || null,
-        is_text_exact:          parseInt($('cp-is-text-exact').value, 10),
-        derived_from_uid:       $('cp-derived-from-uid').value.trim() || null,
-        status:                 $('cp-status').value || 'draft',
-        commentary:             parseGabcHeader(gabc)['commentary'] || null,
-        chant_group_mode:       groupMode,
-        canonical_name:         $('cp-canonical-name').value.trim() || null,
-      }),
-    });
-    showMsg('Saved!', 'success');
-    cpSaveBtn.disabled = false;
-  } catch (e) {
-    showMsg('Error: ' + e.message, 'error');
-    cpSaveBtn.disabled = false;
-  }
-}
-
-function showMsg(txt, type) {
-  cpMsg.textContent = txt;
-  cpMsg.className = type;
+    localStorage.setItem('liturgio-compose:' + id, JSON.stringify({
+      chant: wd?.chant || null,
+      part: state.selectedPart,
+      text: wd?.text || null,
+      text_source_options: wd?.text_source_options || [],
+    }));
+  } catch (_) {}
+  window.open('/compose?handoff=' + id, '_blank');
 }
 
 // ── Filter event handlers ─────────────────────────────────────────────────────
