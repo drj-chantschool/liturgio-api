@@ -51,6 +51,26 @@ const ANNOT_ABBREVS = {
 };
 const ROMAN_MODES = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
+// Where the source chant is printed. Assignment Review hands over book codes
+// (chant_book is the chant's own book when it differs from the row's book);
+// the Chant Browser hands over GregoBase source titles. Unknown → no book line.
+const BOOK_CODE_TITLES = { GRADUALE: ['Graduale Romanum, 1974', 'GR'] };
+
+function chantBook(chant) {
+  if (chant.source_title) {
+    return {
+      title: [chant.source_title, chant.source_year].filter(Boolean).join(', '),
+      abbr: null,
+      page: chant.source_page || null,
+    };
+  }
+  const code = chant.chant_page_num ? (chant.chant_book || chant.book) : chant.book;
+  const page = chant.chant_page_num || chant.printed_page_num || null;
+  if (!code) return { title: null, abbr: null, page: null };
+  const [title, abbr] = BOOK_CODE_TITLES[code] || [code, code];
+  return { title, abbr, page };
+}
+
 function buildGabcHeaderLines(chant, partCode, textData) {
   const pc = (partCode || '').toLowerCase();
   const officePart = OFFICE_PART_NAMES[pc] || partCode || '';
@@ -61,8 +81,8 @@ function buildGabcHeaderLines(chant, partCode, textData) {
 
   const commentaryParts = [];
   if (chant.incipit)                         commentaryParts.push(chant.incipit);
-  const citePage = chant.chant_page_num || chant.printed_page_num;
-  if (citePage)                              commentaryParts.push(`GR ${citePage}`);
+  const { title: bookTitle, abbr: bookAbbr, page: citePage } = chantBook(chant);
+  if (citePage)                              commentaryParts.push([bookAbbr, citePage].filter(Boolean).join(' '));
   if (chant.text_src)                        commentaryParts.push(chant.text_src);
   if (textData?.translation_short_code) {
     const trPage = textData.text_page_num ? ` ${textData.text_page_num}` : '';
@@ -73,7 +93,7 @@ function buildGabcHeaderLines(chant, partCode, textData) {
     `name:${chant.incipit || ''};`,
     `office-part:${officePart};`,
     `mode:${chant.mode || ''};`,
-    `book:Graduale Romanum, 1974;`,
+    bookTitle ? `book:${bookTitle};` : null,
     `transcriber:John Costanzo;`,
     `annotation:${annotation};`,
     `commentary:${commentaryParts.join(', ')};`,
@@ -439,7 +459,11 @@ function showMsg(txt, type) {
       const d = await api('/api/browse/group/' + encodeURIComponent(p.get('group')));
       const v = d.versions.find(x => x.chant_uuid === p.get('uuid')) || d.versions[0];
       if (v) {
-        state.chant = { chant_uuid: v.chant_uuid, incipit: v.incipit, mode: v.mode, gabc_body: v.gabc_body };
+        const src = (v.sources || [])[0] || {};
+        state.chant = {
+          chant_uuid: v.chant_uuid, incipit: v.incipit, mode: v.mode, gabc_body: v.gabc_body,
+          source_title: src.title || null, source_year: src.year || null, source_page: src.page || null,
+        };
         state.part = v.part && v.part !== 'none' ? v.part : null;
       }
     }
