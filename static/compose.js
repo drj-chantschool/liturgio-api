@@ -11,6 +11,7 @@ const state = {
   part: null,               // office part code (in/gr/al/…)
   text: null,               // selected text row (Assignment Review's CompositionText or a similar-text result)
   textSourceOptions: [],    // [{translation_source_code, display_name, short_code, printed_page_num, text_src}]
+  manualTr: null,           // {translation_short_code, text_page_num} picked by hand; wins over state.text in the header
 };
 
 const cpTsrcList   = $('cp-translation-sources-list');
@@ -91,7 +92,7 @@ function gabcBody(gabc) {
 function refreshGabcHeader() {
   const chant = { ...(state.chant || {}), incipit: $('cp-incipit').value.trim(), mode: $('cp-mode').value.trim() };
   const part = $('cp-office-part').value.trim() || state.part;
-  cpGabc.value = `${buildGabcHeaderLines(chant, part, state.text)}\n%%\n${gabcBody(cpGabc.value)}`;
+  cpGabc.value = `${buildGabcHeaderLines(chant, part, state.manualTr || state.text)}\n%%\n${gabcBody(cpGabc.value)}`;
 }
 
 function parseGabcHeader(gabc) {
@@ -142,6 +143,44 @@ function renderTsrcList() {
     cpTsrcList.innerHTML = '<span class="cp-tsrc-empty">None yet — use “Find similar texts” to pick one.</span>';
   }
 }
+
+// ── Hand-picked translation source (found outside "Find similar") ──────────
+async function loadAllTranslationSources() {
+  let rows = [];
+  try { rows = await api('/api/translation_sources'); } catch (_) { return; }
+  const sel = $('cp-tsrc-add-select');
+  for (const r of rows) {
+    const o = document.createElement('option');
+    o.value = r.code;
+    o.textContent = r.short_code ? `${r.display_name} (${r.short_code})` : r.display_name;
+    o.dataset.displayName = r.display_name || '';
+    o.dataset.shortCode = r.short_code || '';
+    sel.appendChild(o);
+  }
+}
+
+$('cp-tsrc-add-btn').addEventListener('click', () => {
+  const sel = $('cp-tsrc-add-select');
+  const code = sel.value;
+  if (!code) return;
+  const o = sel.selectedOptions[0];
+  const page = $('cp-tsrc-add-page').value.trim() || null;
+  const opt = {
+    translation_source_code: code,
+    display_name: o.dataset.displayName,
+    short_code: o.dataset.shortCode || null,
+    printed_page_num: page,
+  };
+  state.textSourceOptions = state.textSourceOptions.filter(x => x.translation_source_code !== code);
+  state.textSourceOptions.unshift(opt);
+  renderTsrcList();
+  const cb = cpTsrcList.querySelector(`input[value="${CSS.escape(code)}"]`);
+  if (cb) cb.checked = true;
+  state.manualTr = { translation_short_code: opt.short_code || opt.display_name, text_page_num: page };
+  refreshGabcHeader();
+  sel.value = '';
+  $('cp-tsrc-add-page').value = '';
+});
 
 function renderTextRef() {
   const t = state.text;
@@ -311,6 +350,7 @@ function selectSimilarResult(r) {
     $('cp-office-part').value = r.part_code;
     state.part = r.part_code;
   }
+  state.manualTr = null;
   renderTsrcList();
   renderTextRef();
   refreshGabcHeader();
@@ -407,4 +447,5 @@ function showMsg(txt, type) {
     showMsg('Could not load source chant: ' + e.message, 'error');
   }
   populate();
+  loadAllTranslationSources();
 }());
