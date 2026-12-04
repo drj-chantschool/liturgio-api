@@ -931,6 +931,16 @@ const ANNOT_ABBREVS = {
 };
 const ROMAN_MODES = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
+// The GABC header's book is the active Chant source (assignment authority).
+const BOOK_ABBREVS = { GRADUALE: 'GR' };
+
+function chantSourceBook() {
+  const code = state.chantSource;
+  if (!code) return { title: null, abbr: null };
+  const src = state.chantSources.find(s => s.code === code);
+  return { title: src?.display_name || code, abbr: BOOK_ABBREVS[code] || code };
+}
+
 function buildGabcHeader(chant, partCode, textData) {
   const pc = (partCode || '').toLowerCase();
   const officePart = OFFICE_PART_NAMES[pc] || partCode;
@@ -939,10 +949,11 @@ function buildGabcHeader(chant, partCode, textData) {
   const modeRoman  = (modeNum >= 1 && modeNum <= 8) ? ROMAN_MODES[modeNum] : (chant.mode || '');
   const annotation = [annotPart, modeRoman].filter(Boolean).join(' ');
 
+  const { title: bookTitle, abbr: bookAbbr } = chantSourceBook();
   const commentaryParts = [];
   if (chant.incipit)                         commentaryParts.push(chant.incipit);
   const citePage = chant.chant_page_num || chant.printed_page_num;
-  if (citePage)                              commentaryParts.push(`GR ${citePage}`);
+  if (citePage)                              commentaryParts.push([bookAbbr, citePage].filter(Boolean).join(' '));
   if (chant.text_src)                        commentaryParts.push(chant.text_src);
   if (textData?.translation_short_code) {
     const trPage = textData.text_page_num ? ` ${textData.text_page_num}` : '';
@@ -953,14 +964,14 @@ function buildGabcHeader(chant, partCode, textData) {
     `name:${chant.incipit || ''};`,
     `office-part:${officePart};`,
     `mode:${chant.mode || ''};`,
-    `book:Graduale Romanum, 1974;`,
+    bookTitle ? `book:${bookTitle};` : null,
     `transcriber:John Costanzo;`,
     `annotation:${annotation};`,
     `commentary:${commentaryParts.join(', ')};`,
     `centering-scheme:english;`,
     '%%',
     chant.gabc_body || '',
-  ].join('\n');
+  ].filter(v => v !== null).join('\n');
 }
 
 cwCopyLatin.addEventListener('click', () => {
@@ -1159,7 +1170,12 @@ function openCompose() {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   try {
     localStorage.setItem('liturgio-compose:' + id, JSON.stringify({
-      chant: wd?.chant || null,
+      chant: wd?.chant ? {
+        ...wd.chant,
+        source_title: chantSourceBook().title,
+        source_abbr: chantSourceBook().abbr,
+        source_page: wd.chant.chant_page_num || wd.chant.printed_page_num || null,
+      } : null,
       part: state.selectedPart,
       text: wd?.text || null,
       text_source_options: wd?.text_source_options || [],

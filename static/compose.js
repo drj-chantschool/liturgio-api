@@ -51,16 +51,16 @@ const ANNOT_ABBREVS = {
 };
 const ROMAN_MODES = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
-// Where the source chant is printed. Assignment Review hands over book codes
-// (chant_book is the chant's own book when it differs from the row's book);
-// the Chant Browser hands over GregoBase source titles. Unknown → no book line.
+// Where the source chant is printed. Assignment Review hands over its active
+// Chant source as source_title/source_abbr; the Chant Browser hands over
+// GregoBase source titles; otherwise fall back to book codes. Unknown → no book line.
 const BOOK_CODE_TITLES = { GRADUALE: ['Graduale Romanum, 1974', 'GR'] };
 
 function chantBook(chant) {
   if (chant.source_title) {
     return {
       title: [chant.source_title, chant.source_year].filter(Boolean).join(', '),
-      abbr: null,
+      abbr: chant.source_abbr || null,
       page: chant.source_page || null,
     };
   }
