@@ -4430,20 +4430,23 @@ def composition_sources():
                 ORDER BY pts.sort_order
             """)).mappings().fetchall()
             chant_rows = conn.execute(text("""
-                SELECT lps.assignment_authority_code, paa.display_name
+                SELECT lps.assignment_authority_code, paa.display_name, ps.short_code
                 FROM lit_part_sources lps
                 LEFT JOIN p_assignment_authority paa
                        ON paa.authority_code = lps.assignment_authority_code
+                LEFT JOIN p_sources ps
+                       ON ps.source_code = lps.assignment_authority_code
                 WHERE lps.assignment_authority_code IS NOT NULL
                   AND (lps.chant_uuid IS NOT NULL OR lps.chant_group_id IS NOT NULL)
-                GROUP BY lps.assignment_authority_code, paa.display_name, paa.sort_order
+                GROUP BY lps.assignment_authority_code, paa.display_name, paa.sort_order, ps.short_code
                 ORDER BY paa.sort_order
             """)).mappings().fetchall()
     except Exception as exc:
         raise HTTPException(503, str(exc))
     return {
         "text_sources":  [{"code": r["translation_source_code"], "display_name": r["display_name"] or r["translation_source_code"]} for r in text_rows],
-        "chant_sources": [{"code": r["assignment_authority_code"], "display_name": r["display_name"] or r["assignment_authority_code"]} for r in chant_rows],
+        "chant_sources": [{"code": r["assignment_authority_code"], "display_name": r["display_name"] or r["assignment_authority_code"],
+                           "short_code": r["short_code"]} for r in chant_rows],
     }
 
 

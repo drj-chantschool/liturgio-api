@@ -54,7 +54,6 @@ const ROMAN_MODES = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 // Where the source chant is printed. Assignment Review hands over its active
 // Chant source as source_title/source_abbr; the Chant Browser hands over
 // GregoBase source titles; otherwise fall back to book codes. Unknown → no book line.
-const BOOK_CODE_TITLES = { GRADUALE: ['Graduale Romanum, 1974', 'GR'] };
 
 function chantBook(chant) {
   if (chant.source_title) {
@@ -67,8 +66,7 @@ function chantBook(chant) {
   const code = chant.chant_page_num ? (chant.chant_book || chant.book) : chant.book;
   const page = chant.chant_page_num || chant.printed_page_num || null;
   if (!code) return { title: null, abbr: null, page: null };
-  const [title, abbr] = BOOK_CODE_TITLES[code] || [code, code];
-  return { title, abbr, page };
+  return { title: code, abbr: code, page };
 }
 
 function buildGabcHeaderLines(chant, partCode, textData) {

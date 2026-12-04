@@ -17,7 +17,7 @@ const state = {
 
   // Composition workflow
   textSources: [],   // [{code, display_name}]
-  chantSources: [],  // [{code, display_name}]
+  chantSources: [],  // [{code, display_name, short_code}]
   textSource: null,  // active translation_source_code
   chantSource: null, // active assignment_authority_code
   selectedPart: null,       // part_code of clicked chip
@@ -931,14 +931,14 @@ const ANNOT_ABBREVS = {
 };
 const ROMAN_MODES = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
-// The GABC header's book is the active Chant source (assignment authority).
-const BOOK_ABBREVS = { GRADUALE: 'GR' };
+// The GABC header's book is the active Chant source (assignment authority);
+// its page cite uses p_sources.short_code (GR, GM, …), else the code.
 
 function chantSourceBook() {
   const code = state.chantSource;
   if (!code) return { title: null, abbr: null };
   const src = state.chantSources.find(s => s.code === code);
-  return { title: src?.display_name || code, abbr: BOOK_ABBREVS[code] || code };
+  return { title: src?.display_name || code, abbr: src?.short_code || code };
 }
 
 function buildGabcHeader(chant, partCode, textData) {
