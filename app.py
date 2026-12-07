@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional, List, Union
 import datetime
 import json
 import os
@@ -339,7 +339,7 @@ class LitPartSource(BaseModel):
     notes: Optional[str] = None
     book: Optional[str] = None
     printed_page_num: Optional[str] = None
-    ref_page_num: Optional[int] = None
+    ref_page_num: Optional[Union[int, str]] = None  # int for numeric pages, string for '[37]', '93*' (VARCHAR since 2026-12-06)
     ref_book: Optional[str] = None  # book of ref_page_num when it differs from book (cross-book cue)
     ref_printed_page_num: Optional[str] = None
     bbox: Optional[str] = None
@@ -1793,7 +1793,7 @@ def _lps_from_row(r) -> LitPartSource:
         notes=r['notes'],
         book=r['book'],
         printed_page_num=r['printed_page_num'],
-        ref_page_num=r['ref_page_num'],
+        ref_page_num=(int(r['ref_page_num']) if str(r['ref_page_num']).isdigit() else r['ref_page_num']),
         ref_book=r['ref_book'],
         ref_printed_page_num=r['ref_printed_page_num'],
         bbox=r['bbox'],
