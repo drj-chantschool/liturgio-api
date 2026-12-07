@@ -5001,6 +5001,163 @@ def create_local_chant(body: NewLocalChantBody):
     )
 
 
+# ── Transcription queue ───────────────────────────────────────────────────────
+# Placeholder chants (a LOCAL chants row with no score, elements = []) that a book
+# points at, from its index (chant_indices) or its loaded pages (lit_part_sources).
+# One item per chant, with the printed pages it is engraved on; saving fills in the
+# placeholder itself, so every row that points at it gets the score.
+
+class TranscriptionPage(BaseModel):
+    book: str
+    page: str
+    book_title: str
+    book_abbr: str
+    links: int                       # index / page rows that lead to this page
+
+
+class TranscriptionUse(BaseModel):
+    kind: str                        # 'index' or 'part'
+    book: Optional[str] = None
+    page: Optional[str] = None       # where the row itself is printed (maybe only a cross-reference)
+    label: str
+
+
+class TranscriptionItem(BaseModel):
+    chant_uuid: str
+    incipit: Optional[str] = None
+    office_part: Optional[str] = None
+    mode: Optional[str] = None
+    version: Optional[str] = None
+    notes: Optional[str] = None
+    status: Optional[str] = None
+    translation_source_code: Optional[str] = None
+    is_text_exact: Optional[bool] = None
+    pages: List[TranscriptionPage]   # best first
+    uses: List[TranscriptionUse]
+
+
+class TranscriptionSave(BaseModel):
+    gabc: str
+    incipit: Optional[str] = None
+    office_part: Optional[str] = None
+    mode: Optional[str] = None
+    version: Optional[str] = None
+
+
+def _page_key(page: str):
+    return (0, int(page), '') if page.isdigit() else (1, 0, page)
+
+
+@app.get("/api/transcription_queue", response_model=List[TranscriptionItem])
+def list_transcription_queue():
+    try:
+        with ro().connect() as conn:
+            rows = conn.execute(text("""
+                SELECT c.chant_uuid, c.incipit, c.office_part, c.mode, c.version,
+                       c.notes, c.status, c.translation_source_code, c.is_text_exact,
+                       x.kind, x.book, x.page, x.eng_book, x.eng_page, x.label,
+                       ps.display_name AS book_title, ps.short_code
+                FROM chants c
+                JOIN (
+                    SELECT ci.chant_uuid, 'index' AS kind, ci.book, ci.page,
+                           ci.book AS eng_book, ci.page AS eng_page,
+                           CONCAT_WS(' ', 'Index:', ci.section_type, ci.incipit) AS label
+                    FROM chant_indices ci
+                    UNION ALL
+                    SELECT lps.chant_uuid, 'part', lps.book, lps.printed_page_num,
+                           IF(lps.ref_page_num IS NULL, lps.book, COALESCE(lps.ref_book, lps.book)),
+                           COALESCE(lps.ref_page_num, lps.printed_page_num),
+                           CONCAT_WS(' · ', COALESCE(le.title, lps.lit_epoch_slug), sp.service_code,
+                                     COALESCE(sp.display_name, sp.part_code))
+                    FROM lit_part_sources lps
+                    JOIN service_part sp ON sp.part_id = lps.part_id
+                    LEFT JOIN lit_epoch le ON le.slug = lps.lit_epoch_slug
+                ) x ON x.chant_uuid = c.chant_uuid
+                LEFT JOIN p_sources ps ON ps.source_code = x.eng_book
+                WHERE c.origin_source = 'LOCAL' AND JSON_LENGTH(c.elements) = 0
+            """)).mappings().fetchall()
+    except Exception as exc:
+        raise HTTPException(503, str(exc))
+
+    items: dict = {}
+    for r in rows:
+        it = items.setdefault(r['chant_uuid'], {'row': r, 'pages': {}, 'uses': []})
+        use = TranscriptionUse(kind=r['kind'], book=r['book'], page=r['page'], label=r['label'])
+        if use not in it['uses']:
+            it['uses'].append(use)
+        if r['eng_book'] and r['eng_page']:
+            pg = it['pages'].setdefault((r['eng_book'], r['eng_page']), TranscriptionPage(
+                book=r['eng_book'], page=r['eng_page'],
+                book_title=r['book_title'] or r['eng_book'],
+                book_abbr=r['short_code'] or r['eng_book'], links=0))
+            pg.links += 1
+
+    out = []
+    for it in items.values():
+        r = it['row']
+        fields = {k: r[k] for k in TranscriptionItem.model_fields if k in r}
+        out.append(TranscriptionItem(
+            **fields,
+            pages=sorted(it['pages'].values(), key=lambda p: (-p.links, p.book, _page_key(p.page))),
+            uses=sorted(it['uses'], key=lambda u: (u.kind, u.book or '', _page_key(u.page or ''), u.label)),
+        ))
+    out.sort(key=lambda i: ((i.pages[0].book, _page_key(i.pages[0].page)) if i.pages else ('~', (2, 0, '')),
+                            i.incipit or ''))
+    return out
+
+
+def _transcribed_notes(notes: Optional[str]) -> Optional[str]:
+    """A placeholder's notes once it has a score: the source facts without the to-do wording."""
+    n = re.sub(r'^PLACEHOLDER\s*\([^)]*\)\.?\s*', '', notes or '')
+    n = re.sub(r'^Blank placeholder;\s*', '', n)
+    n = re.sub(r';?\s*to be transcribed\.?$', '', n)
+    return n.strip() or None
+
+
+@app.put("/api/transcription_queue/{chant_uuid}")
+def save_transcription(chant_uuid: str, body: TranscriptionSave, request: Request):
+    """Fill in a placeholder chant. The transcriber is the signed-in user. 409 if it already has a score."""
+    gabc = body.gabc.strip()
+    header, _, notation = gabc.rpartition('%%')
+    if not notation.strip():
+        raise HTTPException(400, "There is no notation after the GABC header")
+    m = re.search(r'^commentary:\s*(.*?);?\s*$', header, re.M)
+    user = request.state.user
+
+    def clean(v):
+        return (v or '').strip() or None
+
+    try:
+        with rw().begin() as conn:
+            row = conn.execute(text("""
+                SELECT notes, version, JSON_LENGTH(elements) AS n FROM chants
+                WHERE chant_uuid = :u AND origin_source = 'LOCAL' FOR UPDATE
+            """), {'u': chant_uuid}).mappings().first()
+            if row is None:
+                raise HTTPException(404, "No such local chant")
+            if row['n']:
+                raise HTTPException(409, "This chant has already been transcribed; edit it in the Chant Editor")
+            conn.execute(text("""
+                UPDATE chants
+                SET elements = :elements, incipit = :incipit, office_part = :part, mode = :mode,
+                    version = :version, transcriber = :transcriber,
+                    commentary = :commentary, notes = :notes
+                WHERE chant_uuid = :u
+            """), {
+                'u': chant_uuid, 'elements': elements_json(gabc),
+                'incipit': clean(body.incipit), 'part': clean(body.office_part),
+                'mode': clean(body.mode), 'version': clean(body.version) or row['version'],
+                'transcriber': user['display_name'] or user['username'],
+                'commentary': clean(m.group(1)) if m else None,
+                'notes': _transcribed_notes(row['notes']),
+            })
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(503, str(exc))
+    return {'chant_uuid': chant_uuid}
+
+
 # ── Dashboard coverage ────────────────────────────────────────────────────────
 
 # Sundays-and-Solemnities rank set: a closed liturgical set defined by the
@@ -5401,6 +5558,10 @@ def mergers_page():
 @app.get("/gr-index")
 def gr_index_page():
     return FileResponse(os.path.join(_STATIC_DIR, "gr-index.html"))
+
+@app.get("/transcription-queue")
+def transcription_queue_page():
+    return FileResponse(os.path.join(_STATIC_DIR, "transcription-queue.html"))
 
 @app.get("/dashboard")
 def dashboard_page():

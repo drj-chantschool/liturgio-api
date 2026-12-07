@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liturgio — Transcription Queue</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/auth.js?v=2"></script>
+  <link rel="stylesheet" href="/static/transcription-queue.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Liturgio — Transcription Queue</h1>
+    <nav id="page-nav">
+      <a href="/">Chant Browser</a>
+      <a href="/editor">Chant Editor</a>
+      <a href="/sources">Source Review</a>
+      <a href="/assignments">Assignment Review</a>
+      <a href="/mergers">Merge Manager</a>
+      <a href="/gr-index">Index Review</a>
+      <a href="/transcription-queue" class="active">Transcription Queue</a>
+      <a href="/intake">Intake</a>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/day">Day View</a>
+    </nav>
+  </header>
+
+  <div id="main">
+    <aside id="sidebar">
+      <div id="filter-area">
+        <div class="filter-group">
+          <label class="filter-label" for="tq-book">Book</label>
+          <select id="tq-book"><option value="">All books</option></select>
+        </div>
+        <div class="filter-group">
+          <label class="filter-label" for="tq-search">Incipit</label>
+          <input type="search" id="tq-search" placeholder="Search incipit…" autocomplete="off">
+        </div>
+      </div>
+      <div id="tq-count"></div>
+      <ul id="tq-list"></ul>
+    </aside>
+
+    <main id="tq-panel">
+      <p id="tq-empty">Loading…</p>
+
+      <div id="tq-editor" hidden>
+        <section id="tq-page-pane">
+          <div class="tq-bar">
+            <select id="tq-page-select" aria-label="Book page"></select>
+            <button id="tq-page-prev" class="btn-secondary btn-sm" aria-label="Previous book page">‹</button>
+            <span id="tq-page-label"></span>
+            <button id="tq-page-next" class="btn-secondary btn-sm" aria-label="Next book page">›</button>
+            <button id="tq-zoom" class="btn-secondary btn-sm" aria-pressed="false">Zoom</button>
+          </div>
+          <div id="tq-img-wrap">
+            <img id="tq-img" alt="">
+            <p id="tq-img-none" hidden>No page image</p>
+          </div>
+        </section>
+
+        <section id="tq-compose-pane">
+          <div id="tq-heading">
+            <h2 id="tq-title"></h2>
+            <p id="tq-notes"></p>
+            <details id="tq-uses"><summary></summary><ul></ul></details>
+          </div>
+
+          <div id="tq-fields">
+            <label>Incipit <input type="text" id="tq-incipit"></label>
+            <label>Office part <input type="text" id="tq-part"></label>
+            <label>Mode <input type="text" id="tq-mode"></label>
+            <label>Version <input type="text" id="tq-version"></label>
+          </div>
+
+          <label class="tq-label" for="tq-gabc">GABC</label>
+          <textarea id="tq-gabc" spellcheck="false"></textarea>
+
+          <div class="tq-bar">
+            <button id="tq-save" class="btn-primary" title="Ctrl+Enter">Save &amp; next</button>
+            <button id="tq-skip" class="btn-secondary">Skip</button>
+            <button id="tq-reset" class="btn-secondary">Reset</button>
+            <span id="tq-msg" role="status"></span>
+          </div>
+
+          <div class="tq-label">Preview</div>
+          <div id="tq-preview"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/gh/drj-chantschool/exsurge@v2.2.0-liturgio.2/dist/exsurge.min.js"></script>
+<script src="/static/chant-render.js"></script>
+<script src="/static/edit-queue.js"></script>
+<script src="/static/transcription-queue.js"></script>
+</body>
+</html>
