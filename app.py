@@ -973,11 +973,11 @@ _DAY_PARTS_SQL = """
                 (lps.wkday       IS NOT NULL) +
                 (lps.rank_code   IS NOT NULL)
             ) AS cycle_specificity,
-            CASE WHEN lps.jurisdiction = :jurisdiction THEN 1 ELSE 0 END AS jur_preference
+            100 - (SELECT depth FROM v_jurisdiction_chain WHERE jurisdiction = :jurisdiction AND ancestor = lps.jurisdiction) AS jur_preference
         FROM service_part sp
         JOIN lit_part_sources lps
           ON lps.part_id = sp.part_id
-         AND lps.jurisdiction IN (:jurisdiction, 'UNIVERSAL')
+         AND lps.jurisdiction IN (SELECT ancestor FROM v_jurisdiction_chain WHERE jurisdiction = :jurisdiction)
         LEFT JOIN ancestors anc
           ON anc.slug = lps.lit_epoch_slug
         LEFT JOIN chants ch ON ch.chant_uuid = lps.chant_uuid
@@ -1410,7 +1410,7 @@ def _dated_overlay(conn, dt: datetime.date, jurisdiction: str) -> list:
         JOIN lit_epoch le   ON le.slug = pos.slug AND le.kind = 'date'
         JOIN p_lit_rank plr ON plr.rank_code = pos.rank_code
         WHERE pos.month_nominal = :m AND pos.day_nominal = :d
-          AND pos.jurisdiction IN (:jur, 'UNIVERSAL')
+          AND pos.jurisdiction IN (SELECT ancestor FROM v_jurisdiction_chain WHERE jurisdiction = :jur)
         ORDER BY pos.slug
     """), {'m': dt.month, 'd': dt.day, 'jur': jurisdiction}).mappings().fetchall()]
 
@@ -1461,8 +1461,8 @@ def get_day(date: str, jurisdiction: str = Query('US')):
                 JOIN lit_epoch le  ON le.slug        = pos.lit_day_id
                 JOIN p_lit_rank plr ON plr.rank_code = le.rank_code
                 WHERE pos.dt = :dt
-                  AND pos.jurisdiction IN (:jur, 'UNIVERSAL')
-                ORDER BY CASE WHEN pos.jurisdiction = :jur THEN 0 ELSE 1 END
+                  AND pos.jurisdiction IN (SELECT ancestor FROM v_jurisdiction_chain WHERE jurisdiction = :jur)
+                ORDER BY (SELECT depth FROM v_jurisdiction_chain WHERE jurisdiction = :jur AND ancestor = pos.jurisdiction)
                 LIMIT 1
             """), {'dt': dt, 'jur': jurisdiction}).mappings().fetchone()
 
@@ -1505,9 +1505,9 @@ def get_day(date: str, jurisdiction: str = Query('US')):
                 JOIN lit_epoch le   ON le.slug        = pos.slug
                 JOIN p_lit_rank plr ON plr.rank_code = pos.rank_code
                 WHERE pos.month_nominal = :m AND pos.day_nominal = :d
-                  AND pos.jurisdiction IN (:jur, 'UNIVERSAL')
+                  AND pos.jurisdiction IN (SELECT ancestor FROM v_jurisdiction_chain WHERE jurisdiction = :jur)
                   AND le.kind <> 'date'
-                ORDER BY CASE WHEN pos.jurisdiction = :jur THEN 0 ELSE 1 END
+                ORDER BY (SELECT depth FROM v_jurisdiction_chain WHERE jurisdiction = :jur AND ancestor = pos.jurisdiction)
             """), {'m': dt.month, 'd': dt.day, 'jur': jurisdiction}).mappings().fetchall()
 
             dated = _dated_overlay(conn, dt, jurisdiction)
@@ -1529,8 +1529,8 @@ def get_day(date: str, jurisdiction: str = Query('US')):
                 FROM movable_observance mo
                 JOIN lit_epoch le   ON le.slug        = mo.slug
                 JOIN p_lit_rank plr ON plr.rank_code = le.rank_code
-                WHERE mo.dt = :dt AND mo.jurisdiction IN (:jur, 'UNIVERSAL')
-                ORDER BY CASE WHEN mo.jurisdiction = :jur THEN 0 ELSE 1 END
+                WHERE mo.dt = :dt AND mo.jurisdiction IN (SELECT ancestor FROM v_jurisdiction_chain WHERE jurisdiction = :jur)
+                ORDER BY (SELECT depth FROM v_jurisdiction_chain WHERE jurisdiction = :jur AND ancestor = mo.jurisdiction)
             """), {'dt': dt, 'jur': jurisdiction}).mappings().fetchall()
 
             for r in saint_rows:
@@ -1557,17 +1557,17 @@ def get_day(date: str, jurisdiction: str = Query('US')):
                        le.title, le.kind, r.rank_code,
                        plr.display_name AS rank_display_name, plr.sort_order AS rank_sort,
                        (SELECT NULLIF(ps.common_of, '') FROM proper_of_saints ps
-                         WHERE ps.slug = r.epoch_slug AND ps.jurisdiction IN (:jur, 'UNIVERSAL')
-                         ORDER BY CASE WHEN ps.jurisdiction = :jur THEN 0 ELSE 1 END
+                         WHERE ps.slug = r.epoch_slug AND ps.jurisdiction IN (SELECT ancestor FROM v_jurisdiction_chain WHERE jurisdiction = :jur)
+                         ORDER BY (SELECT depth FROM v_jurisdiction_chain WHERE jurisdiction = :jur AND ancestor = ps.jurisdiction)
                          LIMIT 1) AS common_of
                 FROM lit_observance_resolved r
                 JOIN lit_epoch le   ON le.slug        = r.epoch_slug
                 -- r.rank_code, not le.rank_code: saints carry their rank on
                 -- proper_of_saints, and lit_epoch.rank_code is NULL for most.
                 JOIN p_lit_rank plr ON plr.rank_code = r.rank_code
-                WHERE r.dt = :dt AND r.jurisdiction IN (:jur, 'UNIVERSAL')
+                WHERE r.dt = :dt AND r.jurisdiction IN (SELECT ancestor FROM v_jurisdiction_chain WHERE jurisdiction = :jur)
                   AND r.role != 'omitted'
-                ORDER BY CASE WHEN r.jurisdiction = :jur THEN 0 ELSE 1 END
+                ORDER BY (SELECT depth FROM v_jurisdiction_chain WHERE jurisdiction = :jur AND ancestor = r.jurisdiction)
             """), {'dt': dt, 'jur': jurisdiction}).mappings().fetchall()
 
             seen = set()
