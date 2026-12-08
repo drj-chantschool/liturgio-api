@@ -2810,7 +2810,8 @@ def list_lit_epochs(
                         'wknum': g['wknum'],
                         'sort_order': g['sort_order'],
                     })
-                result.sort(key=lambda r: (r['sort_order'], r['slug']))
+                # sort_order can be NULL (e.g. EF-* epochs) — sort those last.
+                result.sort(key=lambda r: (r['sort_order'] is None, r['sort_order'] or 0, r['slug']))
     except Exception as exc:
         raise HTTPException(503, str(exc))
     return result
