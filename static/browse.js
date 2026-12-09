@@ -200,7 +200,23 @@ async function loadMore() {
   // Restore an ?open= row on first load, if it is on this page
   if (first && state.openKey) {
     const row = resultsEl.querySelector(`.cb-row[data-key="${CSS.escape(state.openKey)}"]`);
-    if (row) toggleRow(row, true); else { state.openKey = null; writeUrl(); }
+    if (row) toggleRow(row, true);
+    else if (!state.q && !state.openTried) {
+      // Not on the first page (e.g. linked from the day view): search its incipit so the row shows up
+      state.openTried = true;
+      const key = state.openKey;
+      try {
+        const det = await api('/api/browse/group/' + encodeURIComponent(key));
+        const inc = det.versions.find(v => v.incipit)?.incipit;
+        if (inc) {
+          state.q = inc; state.openKey = key;
+          syncControls();
+          refresh();
+          return;
+        }
+      } catch (_) {}
+      state.openKey = null; writeUrl();
+    } else { state.openKey = null; writeUrl(); }
   }
   // Short page on a tall screen: keep filling until the sentinel is off-screen
   if (!state.done) requestAnimationFrame(checkSentinel);

@@ -406,6 +406,7 @@ async function loadChantNotation(uuid, container) {
 }
 
 async function setupVersionSelector(part, selectEl, notationBodyEl) {
+  notationBodyEl.dataset.chantGroupId = part.chant_group_id ?? '';   // read by the right-click menu
   // No chant_group_id at all (e.g. text-only assignment) — nothing to pick from.
   if (part.chant_group_id == null) {
     await loadChantNotation(part.chant_uuid, notationBodyEl);
@@ -462,14 +463,22 @@ window.addEventListener('resize', hideChantContextMenu);
 serviceGroupsEl.addEventListener('contextmenu', (e) => {
   const notationBody = e.target.closest('.part-notation-body');
   const uuid = notationBody?.dataset.chantUuid;
-  if (!uuid || !uuid.startsWith('local:')) return; // not a local chant — leave the browser's own menu alone
+  const groupId = notationBody?.dataset.chantGroupId;
+  const isLocal = !!uuid && uuid.startsWith('local:');
+  if (!isLocal && !groupId) return; // nothing to offer — leave the browser's own menu alone
 
   e.preventDefault();
-  const localId = uuid.slice('local:'.length);
-  chantContextMenu.innerHTML = '<button type="button" class="ctx-menu-item">Edit chant…</button>';
-  chantContextMenu.querySelector('.ctx-menu-item').addEventListener('click', () => {
-    window.open(`/editor#${localId}`, '_blank');
-  });
+  chantContextMenu.innerHTML = '';
+  const addItem = (label, url) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ctx-menu-item';
+    b.textContent = label;
+    b.addEventListener('click', () => window.open(url, '_blank'));
+    chantContextMenu.appendChild(b);
+  };
+  if (groupId) addItem('Show in chant browser…', `/browse?open=${encodeURIComponent(groupId)}`);
+  if (isLocal) addItem('Edit chant…', `/editor#${uuid.slice('local:'.length)}`);
   chantContextMenu.style.left = `${e.pageX}px`;
   chantContextMenu.style.top = `${e.pageY}px`;
   chantContextMenu.hidden = false;
