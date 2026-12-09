@@ -59,6 +59,25 @@ TOKEN_DENIED = {'/profile', '/api/me/profile'}
 TOKEN_PREFIX = 'lt_'
 _TOKEN_TOUCH_EVERY = 5 * 60
 
+# Roles below FULL_LEVEL (READONLY) see only the Chant Browser and Day View:
+# these pages, the API calls they make, and the user's own profile/password.
+# Everything else is refused server-side (the nav links are hidden client-side).
+# Widen the lists here when more pages open up to them.
+FULL_LEVEL = WRITE_LEVEL
+LIMITED_PAGES = {'/', '/browse', '/day', '/profile'}
+LIMITED_API_EXACT = {
+    '/api/me', '/api/me/profile', '/api/browse', '/api/browse/facets', '/api/chant_by_uuid',
+}
+LIMITED_API_PREFIXES = ('/api/browse/group/', '/api/day/')
+_GROUP_CHANTS_RE = re.compile(r'/api/chant_groups/\d+/chants')
+
+def _limited_may(method: str, path: str) -> bool:
+    if method not in ('GET', 'HEAD'):
+        return False
+    return (path in LIMITED_PAGES or path in LIMITED_API_EXACT
+            or path.startswith('/static/') or path.startswith(LIMITED_API_PREFIXES)
+            or bool(_GROUP_CHANTS_RE.fullmatch(path)))
+
 def new_token() -> str:
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
 
@@ -300,6 +319,12 @@ class Auth:
                 return JSONResponse({'detail': 'Not logged in'}, status_code=401)
             nxt = path + (f'?{request.url.query}' if request.url.query else '')
             return RedirectResponse(f'/login?next={quote(nxt, safe="")}', status_code=303)
+        if (user['role_level'] < FULL_LEVEL and path not in SELF_SERVICE
+                and not _limited_may(request.method, path)):
+            if request.method in ('GET', 'HEAD') and not path.startswith('/api/'):
+                return RedirectResponse('/', status_code=303)
+            return JSONResponse({'detail': f"Role {user['role_name']} cannot access this"},
+                                status_code=403)
         if (request.method not in ('GET', 'HEAD', 'OPTIONS') and path not in SELF_SERVICE
                 and user['role_level'] < WRITE_LEVEL):
             return JSONResponse({'detail': f"Role {user['role_name']} cannot make changes"},

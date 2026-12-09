@@ -28,6 +28,14 @@
   function render(user) {
     const header = document.querySelector('header');
     if (!header || !user) return;
+    // Read-only accounts get only the Chant Browser and Day View (enforced
+    // server-side in auth.py LIMITED_*); hide the other nav links.
+    if (user.role_level < 50) {
+      document.querySelectorAll('#page-nav a').forEach((a) => {
+        const p = new URL(a.href, location.origin).pathname;
+        if (p !== '/' && p !== '/day') a.remove();
+      });
+    }
     // "Liturgio — Day View": the part after the dash is hidden on phones.
     const h1 = header.querySelector('h1');
     if (h1 && h1.textContent.includes(' — ')) {
