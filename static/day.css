@@ -13,6 +13,17 @@
 #main.day-main::-webkit-scrollbar { width: 8px; }
 #main.day-main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
+/* Date bar + observance tabs. Sticky inside the scrolling #main; day.js adds
+   .headers-hidden while scrolling down and removes it on any scroll up. */
+#day-headers {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+#day-headers.headers-hidden { transform: translateY(-100%); }
+
 /* ── Date navigation bar ───────────────────────────────────────────────── */
 #date-bar {
   display: flex;

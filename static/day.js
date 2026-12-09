@@ -492,6 +492,27 @@ jurSelect.addEventListener('change', () => {
   loadDay();
 });
 
+// ── Headers: hide on scroll-down, show on scroll-up (from anywhere) ─────────
+(function () {
+  const scroller = $('main');
+  const headers  = $('day-headers');
+  const JITTER   = 6;   // px of movement ignored, so trackpad noise doesn't flicker
+  let last = scroller.scrollTop;
+  scroller.addEventListener('scroll', () => {
+    const y = scroller.scrollTop;
+    if (y <= headers.offsetHeight) {
+      headers.classList.remove('headers-hidden');   // near the top: always shown
+    } else if (y > last + JITTER) {
+      headers.classList.add('headers-hidden');
+    } else if (y < last - JITTER) {
+      headers.classList.remove('headers-hidden');
+    } else {
+      return;   // within jitter: keep the reference point
+    }
+    last = y;
+  }, { passive: true });
+})();
+
 // ── Init ─────────────────────────────────────────────────────────────────────
 jurSelect.value = state.jurisdiction;
 loadDay();
