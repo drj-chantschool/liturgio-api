@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -37,7 +38,7 @@ ADMIN_LEVEL = 90
 
 # Reachable without a session: the login page, its assets, and the auth calls.
 PUBLIC_PATHS = {
-    '/login', '/auth/login', '/auth/logout',
+    '/login', '/auth/login', '/auth/logout', '/auth/request-account',
     '/static/style.css', '/static/login.css', '/static/login.js',
     '/favicon.ico',
 }
@@ -46,7 +47,8 @@ PUBLIC_PATHS = {
 # separate liturgio_auth DB user (see app.pw_writer and DEPLOYMENT_PLAN.md);
 # /api/edit_queue only INSERTs into edit_queue, as liturgio_queue
 # (app.queue_writer), and still needs WRITE_LEVEL (see middleware).
-READ_ONLY_EXEMPT = {'/auth/login', '/auth/logout', '/auth/password', '/api/edit_queue'}
+READ_ONLY_EXEMPT = {'/auth/login', '/auth/logout', '/auth/password', '/api/edit_queue',
+                    '/auth/request-account'}
 # Writes any signed-in user may make on their own account, whatever their role.
 SELF_SERVICE = {'/auth/password'}
 
@@ -159,10 +161,31 @@ def _record_fail(ip: str):
         _fails.setdefault(ip, []).append(time.time())
 
 
+# ── Account requests ──────────────────────────────────────────────────────────
+SIGNUP_DISABLED = 'Account requests are not enabled on this server yet; please email the administrator'
+MAX_PENDING_SIGNUPS = 50
+_SIGNUP_WINDOW, _SIGNUP_MAX = 60 * 60, 3        # per IP per instance
+_USERNAME_RE = re.compile(r'[a-z0-9][a-z0-9._-]{2,31}')
+_EMAIL_RE = re.compile(r'[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+')
+_signups: dict = {}
+
+def _signup_throttled(ip: str) -> bool:
+    now = time.time()
+    with _fails_lock:
+        recent = [t for t in _signups.get(ip, []) if now - t < _SIGNUP_WINDOW]
+        _signups[ip] = recent
+        return len(recent) >= _SIGNUP_MAX
+
+def _record_signup(ip: str):
+    with _fails_lock:
+        _signups.setdefault(ip, []).append(time.time())
+
+
 class Auth:
-    def __init__(self, ro: Callable, prod: bool, pw_writer: Callable):
+    def __init__(self, ro: Callable, prod: bool, pw_writer: Callable, signup_writer: Callable):
         self._ro = ro
         self._pw_writer = pw_writer     # engine allowed to UPDATE app_user
+        self._signup_writer = signup_writer     # engine allowed to INSERT app_user
         self._prod = prod
         self._secret = _load_secret(prod)
         self._cache: dict = {}      # user_id -> (fetched_at, row or None)
@@ -298,6 +321,51 @@ class Auth:
             _record_fail(ip)
             raise HTTPException(401, 'Invalid username or password')
         return self._session_response(row['user_id'], row['session_epoch'])
+
+    def request_account(self, request: Request, username: str, display_name: str,
+                        email: str, password: str, message: str) -> dict:
+        """Public sign-up request: stores an INACTIVE READONLY user (login refuses
+        it until an admin runs `manage_users.py enable`). Returns the row's
+        details for the admin notification."""
+        ip = _client_ip(request)
+        if _signup_throttled(ip):
+            raise HTTPException(429, 'Too many requests; try again later')
+        username = username.strip().lower()
+        display_name = display_name.strip()
+        email = email.strip()
+        if not _USERNAME_RE.fullmatch(username):
+            raise HTTPException(422, 'Username: 3-32 letters, digits, dot, dash or underscore')
+        if not display_name or len(display_name) > 120:
+            raise HTTPException(422, 'Enter your name (up to 120 characters)')
+        if not _EMAIL_RE.fullmatch(email) or len(email) > 254:
+            raise HTTPException(422, 'Enter a valid email address')
+        if len(password) < MIN_PASSWORD_LEN:
+            raise HTTPException(422, f'Use at least {MIN_PASSWORD_LEN} characters')
+        with self._ro().connect() as conn:
+            pending = conn.execute(text('SELECT COUNT(*) FROM app_user WHERE is_active = 0')).scalar()
+            taken = conn.execute(text('SELECT 1 FROM app_user WHERE username = :u'),
+                                 {'u': username}).first()
+        # Backstop across instances; disabled users count too, so clear or enable them.
+        if pending >= MAX_PENDING_SIGNUPS:
+            raise HTTPException(503, 'Account requests are closed for now; please email the administrator')
+        if taken:
+            raise HTTPException(409, 'That username is not available')
+        try:
+            with self._signup_writer().begin() as conn:
+                conn.execute(text("""
+                    INSERT INTO app_user (username, display_name, email, password_hash, role_code, is_active)
+                    VALUES (:u, :n, :e, :h, 'READONLY', 0)"""),
+                    {'u': username, 'n': display_name, 'e': email, 'h': hash_password(password)})
+        except DBAPIError as exc:
+            errno = getattr(exc.orig, 'errno', None)
+            if errno == 1062:       # lost a race on the unique username
+                raise HTTPException(409, 'That username is not available')
+            if errno in (1045, 1142, 1143, 1054):   # no DB user / grant / email column yet
+                raise HTTPException(503, SIGNUP_DISABLED)
+            raise
+        _record_signup(ip)
+        return {'username': username, 'display_name': display_name, 'email': email,
+                'message': message.strip()[:1000], 'ip': ip}
 
     def _session_response(self, user_id: int, epoch: int) -> JSONResponse:
         with self._cache_lock:

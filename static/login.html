@@ -24,6 +24,27 @@
              autocomplete="current-password" required>
       <div id="login-error" role="alert" hidden></div>
       <button type="submit" class="btn-primary" id="login-submit">Sign in</button>
+      <button type="button" class="link-btn" id="show-request">Request an account</button>
+    </form>
+
+    <form id="request-form" autocomplete="on" hidden>
+      <h2>Request an account</h2>
+      <label for="req-name">Your name</label>
+      <input id="req-name" name="display_name" type="text" autocomplete="name" maxlength="120" required>
+      <label for="req-email">Email</label>
+      <input id="req-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <label for="req-username">Username</label>
+      <input id="req-username" name="username" type="text" autocomplete="username"
+             autocapitalize="none" spellcheck="false" minlength="3" maxlength="32"
+             pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,31}" required>
+      <label for="req-password">Password (10+ characters)</label>
+      <input id="req-password" name="password" type="password"
+             autocomplete="new-password" minlength="10" required>
+      <label for="req-message">Why do you want access? (optional)</label>
+      <textarea id="req-message" name="message" rows="3" maxlength="1000"></textarea>
+      <div id="request-msg" role="alert" hidden></div>
+      <button type="submit" class="btn-primary" id="request-submit">Send request</button>
+      <button type="button" class="link-btn" id="show-login">Back to sign in</button>
     </form>
   </main>
 </div>

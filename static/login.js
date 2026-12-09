@@ -38,4 +38,55 @@
       btn.disabled = false;
     }
   });
+
+  // Request an account: POST /auth/request-account (creates an inactive user).
+  const reqForm = document.getElementById('request-form');
+  const reqMsg = document.getElementById('request-msg');
+  const reqBtn = document.getElementById('request-submit');
+
+  function showForm(request) {
+    form.hidden = request;
+    reqForm.hidden = !request;
+    (request ? reqForm.display_name : form.username).focus();
+  }
+  document.getElementById('show-request').addEventListener('click', () => showForm(true));
+  document.getElementById('show-login').addEventListener('click', () => showForm(false));
+
+  function reqMessage(text, ok) {
+    reqMsg.textContent = text;
+    reqMsg.className = ok ? 'ok' : '';
+    reqMsg.hidden = false;
+  }
+
+  reqForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    reqMsg.hidden = true;
+    reqBtn.disabled = true;
+    try {
+      const res = await fetch('/auth/request-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          display_name: reqForm.display_name.value,
+          email: reqForm.email.value,
+          username: reqForm.username.value,
+          password: reqForm.password.value,
+          message: reqForm.message.value,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        reqForm.reset();
+        reqMessage(data.detail || 'Request received.', true);
+        return;
+      }
+      // FastAPI validation errors arrive as a list rather than a string.
+      reqMessage(typeof data.detail === 'string' ? data.detail
+                 : `Request failed (${res.status})`, false);
+    } catch (err) {
+      reqMessage('Could not reach the server', false);
+    } finally {
+      reqBtn.disabled = false;
+    }
+  });
 })();

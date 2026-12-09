@@ -1,17 +1,19 @@
 from typing import Optional, List, Union
 import datetime
 import json
+import logging
 import os
 import threading
 import time
 import re
+import urllib.request
 import uuid
 import unicodedata
 from difflib import SequenceMatcher
 import keyring
 from sqlalchemy import bindparam, create_engine, text
 from sqlalchemy.exc import DBAPIError
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ValidationError, computed_field, model_validator
@@ -124,6 +126,17 @@ def pw_writer():
     return _engine(os.environ.get('LITURGIO_AUTH_DB_USER', 'liturgio_auth'),
                    'LITURGIO_AUTH_DB_PASSWORD')
 
+def signup_writer():
+    """Engine for POST /auth/request-account: liturgio_signup in prod, which can
+    only INSERT app_user (no SELECT, UPDATE or DELETE), so a hijacked sign-up
+    form can add inactive rows but never activate one or read hashes. Locally jcost."""
+    if not _PROD:
+        return _engine('jcost')
+    if not os.environ.get('LITURGIO_SIGNUP_DB_PASSWORD'):
+        raise HTTPException(503, auth.SIGNUP_DISABLED)
+    return _engine(os.environ.get('LITURGIO_SIGNUP_DB_USER', 'liturgio_signup'),
+                   'LITURGIO_SIGNUP_DB_PASSWORD')
+
 QUEUE_DISABLED = 'Edit submissions are not enabled on this server yet'
 
 def queue_writer():
@@ -199,8 +212,46 @@ async def _edit_size_guard(request, call_next):
 # ── Auth ──────────────────────────────────────────────────────────────────────
 # Registered after the read-only guard, so it runs first (Starlette middleware
 # added later is outermost): anonymous requests get 401/redirect, not 403.
-_auth = auth.Auth(ro, _PROD, pw_writer=pw_writer)
+_auth = auth.Auth(ro, _PROD, pw_writer=pw_writer, signup_writer=signup_writer)
 app.middleware("http")(_auth.middleware)
+
+# Account-request notifications go out through Resend's HTTP API (dallas-chant.com
+# is a verified sending domain). Best effort: the inactive user row is already
+# stored, so a failed email only gets logged and the admin still sees it in
+# `manage_users.py list --do`.
+_log = logging.getLogger('liturgio.signup')
+ADMIN_NOTIFY_TO = os.environ.get('LITURGIO_NOTIFY_TO', 'dr-j@dallas-chant.com')
+NOTIFY_FROM = os.environ.get('LITURGIO_NOTIFY_FROM', 'Liturgio <noreply@dallas-chant.com>')
+
+def _notify_account_request(req: dict):
+    key = os.environ.get('RESEND_API_KEY')
+    if not key:
+        _log.warning('RESEND_API_KEY not set; no email for account request %r', req['username'])
+        return
+    body = (
+        f"Someone requested a Liturgio account.\n\n"
+        f"Username: {req['username']}\n"
+        f"Name:     {req['display_name']}\n"
+        f"Email:    {req['email']}\n"
+        f"IP:       {req['ip']}\n"
+        f"Message:  {req['message'] or '(none)'}\n\n"
+        f"The account is INACTIVE (role READONLY). To approve:\n"
+        f"  python manage_users.py enable {req['username']} --do\n"
+        f"  (optionally: python manage_users.py role {req['username']} EDITOR --do)\n"
+        f"To reject: leave it, or delete the app_user row.\n")
+    payload = json.dumps({'from': NOTIFY_FROM, 'to': [ADMIN_NOTIFY_TO],
+                          'reply_to': req['email'],
+                          'subject': f"Liturgio account request: {req['username']}",
+                          'text': body}).encode()
+    http_req = urllib.request.Request(
+        'https://api.resend.com/emails', data=payload, method='POST',
+        headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json',
+                 'User-Agent': 'liturgio-api'})
+    try:
+        with urllib.request.urlopen(http_req, timeout=10):
+            pass
+    except Exception:
+        _log.exception('Resend notification failed for account request %r', req['username'])
 
 
 class LoginRequest(BaseModel):
@@ -211,6 +262,22 @@ class LoginRequest(BaseModel):
 @app.post("/auth/login")
 def auth_login(body: LoginRequest, request: Request):
     return _auth.login(request, body.username, body.password)
+
+
+class AccountRequest(BaseModel):
+    username: str
+    display_name: str
+    email: str
+    password: str
+    message: str = ''
+
+
+@app.post("/auth/request-account", status_code=202)
+def auth_request_account(body: AccountRequest, request: Request, background: BackgroundTasks):
+    req = _auth.request_account(request, body.username, body.display_name, body.email,
+                                body.password, body.message)
+    background.add_task(_notify_account_request, req)
+    return {'ok': True, 'detail': 'Request received. You can sign in once an administrator approves it.'}
 
 
 @app.post("/auth/logout")
