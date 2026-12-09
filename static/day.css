@@ -2,10 +2,16 @@
    Day View (day.html / day.js)
    ══════════════════════════════════════════════════════════════════════════ */
 
-.day-main {
+/* The whole pane scrolls, so only the top menu bar stays frozen.
+   (#main prefix needed to outrank style.css's `#main { overflow: hidden }`.) */
+#main.day-main {
   flex-direction: column;
-  overflow: hidden;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
+#main.day-main::-webkit-scrollbar { width: 8px; }
+#main.day-main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
 /* ── Date navigation bar ───────────────────────────────────────────────── */
 #date-bar {
@@ -98,12 +104,9 @@
 
 /* ── Content pane ──────────────────────────────────────────────────────── */
 #day-content {
-  flex: 1;
-  overflow-y: auto;
+  flex: 1 0 auto;
   padding: 0;
 }
-#day-content::-webkit-scrollbar { width: 8px; }
-#day-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
 .day-empty-state {
   padding: 3rem 2rem;
