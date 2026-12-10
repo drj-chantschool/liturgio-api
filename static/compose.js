@@ -138,6 +138,22 @@ function checkedSourceOptions() {
     .filter(Boolean);
 }
 
+// chants.derived_from_text_id: the lit_part_sources row of the chant's own
+// translation source (the first checked one). The selected text wins when its
+// source matches; otherwise the source option's row for this epoch+part.
+// Never a row of a different translation source.
+function derivedFromTextId() {
+  const tsrc = checkedSourceOptions()[0]?.translation_source_code;
+  if (!tsrc) return null;
+  if (state.text?.text_id && state.text.translation_source_code === tsrc) return state.text.text_id;
+  return _tsrcOptions.get(tsrc)?.text_id || null;
+}
+
+function refreshDerivedFromTextId() {
+  const id = derivedFromTextId();
+  $('cp-derived-from-text-id').value = id ?? '';
+}
+
 function renderTsrcList() {
   const keep = new Set(checkedSourceOptions().map(o => o.translation_source_code));
   const current = state.text?.translation_source_code;
@@ -160,7 +176,10 @@ function renderTsrcList() {
   if (!state.textSourceOptions.length) {
     cpTsrcList.innerHTML = '<span class="cp-tsrc-empty">None yet — use “Find similar texts” to pick one.</span>';
   }
+  refreshDerivedFromTextId();
 }
+
+cpTsrcList.addEventListener('change', refreshDerivedFromTextId);
 
 // ── Hand-picked translation source (found outside "Find similar") ──────────
 async function loadAllTranslationSources() {
@@ -194,6 +213,7 @@ $('cp-tsrc-add-btn').addEventListener('click', () => {
   renderTsrcList();
   const cb = cpTsrcList.querySelector(`input[value="${CSS.escape(code)}"]`);
   if (cb) cb.checked = true;
+  refreshDerivedFromTextId();
   state.manualTr = { translation_short_code: opt.short_code || opt.display_name, text_page_num: page };
   refreshGabcHeader();
   sel.value = '';
@@ -362,6 +382,7 @@ function selectSimilarResult(r) {
       short_code: r.translation_short_code,
       printed_page_num: r.printed_page_num,
       text_src: r.text_src,
+      text_id: r.text_id,
     });
   }
   if (!$('cp-office-part').value.trim() && r.part_code) {
@@ -417,6 +438,7 @@ async function saveComposition() {
         source_citation:         checkedSourceOptions().map(buildSourceCitation).join('; ') || null,
         is_text_exact:           parseInt($('cp-is-text-exact').value, 10),
         derived_from_uid:        $('cp-derived-from-uid').value.trim() || null,
+        derived_from_text_id:    parseInt($('cp-derived-from-text-id').value, 10) || null,
         status:                  $('cp-status').value || 'draft',
         commentary:              parseGabcHeader(gabc)['commentary'] || null,
         chant_group_mode:        groupMode,

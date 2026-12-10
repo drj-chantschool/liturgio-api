@@ -1143,6 +1143,7 @@ function selectSimilarResult(r) {
       printed_page_num: r.printed_page_num,
       text_src: r.text_src,
       found_at_slug: r.lit_epoch_slug,
+      text_id: r.text_id,
     });
   }
 

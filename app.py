@@ -3533,6 +3533,7 @@ class TextSourceOption(BaseModel):
     text_src: Optional[str] = None
     # None when this source has no entry for the epoch+part (offered anyway)
     found_at_slug: Optional[str] = None
+    text_id: Optional[int] = None   # that entry's lit_part_sources row (Compose's derived_from_text_id)
 
 
 class OptionChoice(BaseModel):
@@ -3560,6 +3561,9 @@ class NewLocalChantBody(BaseModel):
     source_citation: Optional[str] = None
     is_text_exact: int = 1
     derived_from_uid: Optional[str] = None
+    # lit_part_sources row whose text this chant sets; its translation_source_code
+    # must equal translation_source_code
+    derived_from_text_id: Optional[int] = None
     status: str = 'draft'
     commentary: Optional[str] = None
     chant_group_mode: str                  # 'new' or 'derived'
@@ -4917,7 +4921,7 @@ def epoch_composition_data(
                 opt_params = {f'os{i}': s for i, s in enumerate(slugs)}
                 slug_priority = {s: i for i, s in enumerate(slugs)}
                 opt_rows = conn.execute(text(f"""
-                    SELECT lps.translation_source_code,
+                    SELECT lps.text_id, lps.translation_source_code,
                            pts.display_name, pts.short_code, pts.sort_order,
                            lps.printed_page_num, lps.text_src,
                            lps.lit_epoch_slug
@@ -4974,6 +4978,7 @@ def epoch_composition_data(
                     ),
                     text_src=best[code][0]['text_src'] if code in best else None,
                     found_at_slug=best[code][0]['lit_epoch_slug'] if code in best else None,
+                    text_id=best[code][0]['text_id'] if code in best else None,
                 )
                 for code in sorted(by_code, key=_opt_sort_key)
             ]
@@ -5029,15 +5034,26 @@ def create_local_chant(body: NewLocalChantBody):
                     raise HTTPException(404, f"Source chant {body.derived_from_uid!r} not found")
                 group_id = row[0]
 
+            if body.derived_from_text_id is not None:
+                lps_tsrc = conn.execute(text(
+                    "SELECT translation_source_code FROM lit_part_sources WHERE text_id = :tid"
+                ), {'tid': body.derived_from_text_id}).fetchone()
+                if not lps_tsrc:
+                    raise HTTPException(404, f"Text {body.derived_from_text_id} not found")
+                if not body.translation_source_code or lps_tsrc[0] != body.translation_source_code:
+                    raise HTTPException(400, (
+                        f"derived_from_text_id {body.derived_from_text_id} has translation source "
+                        f"{lps_tsrc[0]!r}, but the chant's is {body.translation_source_code!r}"))
+
             conn.execute(text("""
                 INSERT INTO chants
                     (chant_uuid, chant_group_id, version, incipit, office_part, mode,
                      elements, transcriber, translation_source_code, source_citation, is_text_exact,
-                     derived_from_uid, status, commentary)
+                     derived_from_uid, derived_from_text_id, status, commentary)
                 VALUES
                     (:uuid, :gid, :version, :incipit, :part, :mode,
                      :elements, :transcriber, :tsrc, :citation, :exact,
-                     :derived, :status, :commentary)
+                     :derived, :derived_text, :status, :commentary)
             """), {
                 'uuid': f'local:{new_id}',
                 'gid': group_id,
@@ -5051,6 +5067,7 @@ def create_local_chant(body: NewLocalChantBody):
                 'citation': body.source_citation or None,
                 'exact': body.is_text_exact,
                 'derived': body.derived_from_uid or None,
+                'derived_text': body.derived_from_text_id,
                 'status': body.status or 'draft',
                 'commentary': commentary,
             })
