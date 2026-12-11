@@ -41,6 +41,9 @@ PUBLIC_PATHS = {
     '/login', '/auth/login', '/auth/logout', '/auth/request-account',
     '/static/style.css', '/static/login.css', '/static/login.js',
     '/favicon.ico',
+    # the icons every page links, the login page too (art/icon-plan.txt draws them)
+    '/static/icons/favicon.svg', '/static/icons/favicon-32.png', '/static/icons/apple-touch-icon.png',
+    '/static/icons/icon-192.png', '/static/icons/icon-512.png',
 }
 # POSTs that the prod read-only guard must let through. Login/logout write no
 # DB rows; /auth/password writes only the caller's own app_user row, as the

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2c2a26"/>
+      <stop offset="1" stop-color="#1a1815"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="354" y1="360" x2="354" y2="424" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e0bd78"/>
+      <stop offset="1" stop-color="#c8a05a"/>
+    </linearGradient>
+  </defs>
+  <title>liturgio</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="bg" d="M104 0 L408 0 C465.438 0 512 46.562 512 104 L512 408 C512 465.438 465.438 512 408 512 L104 512 C46.562 512 0 465.438 0 408 L0 104 C0 46.562 46.562 0 104 0 Z" fill="url(#linear-gradient-1)"/>
+    <line id="staff" x1="84" y1="392" x2="428" y2="392" fill="none" stroke="#8b5e3c" stroke-width="8" stroke-linecap="round" stroke-miterlimit="10"/>
+    <text id="letter" transform="matrix(1 0 0 1 215.055 385.486)" x="0" y="0" xml:space="preserve" font-family="&apos;Palatino Linotype&apos;, serif" font-size="360" font-weight="bold" fill="#e8dfc8" text-anchor="middle"><tspan x="0" y="0">L</tspan></text>
+    <rect id="note" x="322" y="360" width="64" height="64" fill="url(#linear-gradient-2)"/>
+  </g>
+</svg>

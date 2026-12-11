@@ -1,0 +1,6 @@
+# Liturgio: a Palatino L with a brass square note, on the editor's warm charcoal
+canvas 512x512
+rect 0,0 512,512 radius=104 gradient=#2c2a26,#1a1815 name=bg
+line 84,392 428,392 stroke=#8b5e3c weight=8 cap=round name=staff
+text L size=360 font="Palatino Linotype" style=Bold color=#e8dfc8 at=214,262 name=letter
+rect 322,360 64,64 gradient=#e0bd78,#c8a05a name=note
