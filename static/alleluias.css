@@ -1,0 +1,38 @@
+#al-main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.2rem 3rem;
+}
+#al-main > * { max-width: 960px; margin-left: auto; margin-right: auto; }
+#al-intro, #al-status { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 0.8rem; }
+
+.al-mode { margin-bottom: 0.6rem; }
+.al-mode > summary {
+  cursor: pointer;
+  padding: 0.55rem 0.8rem;
+  background: var(--header-bg);
+  color: var(--header-text);
+  border-radius: 4px;
+  font-size: 1rem;
+}
+.al-class {
+  margin: 0.5rem 0 0 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--editor-bg);
+}
+.al-class > summary { cursor: pointer; padding: 0.5rem 0.8rem; }
+.al-count { color: var(--text-muted); font-size: 0.8rem; margin-left: 0.5rem; }
+.al-tone { display: block; margin-top: 0.3rem; min-height: 60px; }
+.al-members { border-top: 1px solid var(--border); background: var(--preview-bg); }
+.al-member { padding: 0.8rem; border-bottom: 1px solid var(--border); }
+.al-member:last-child { border-bottom: 0; }
+.al-member h3 { font-size: 0.95rem; font-weight: bold; }
+.al-member h3 a { color: var(--accent); }
+.al-meta { color: var(--text-muted); font-size: 0.8rem; margin: 0.2rem 0 0.4rem; }
+.al-mode svg, .al-member svg { max-width: 100%; }
+
+@media (max-width: 760px) {
+  #al-main { padding: 0.6rem 0.5rem 3rem; }
+  .al-class { margin-left: 0; }
+}

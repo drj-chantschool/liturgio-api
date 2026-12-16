@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liturgio — Alleluia Melodies</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/auth.js?v=3"></script>
+  <link rel="stylesheet" href="/static/alleluias.css">
+  <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Liturgio — Alleluias</h1>
+    <nav id="page-nav">
+      <a href="/">Chant Browser</a>
+      <a href="/editor">Chant Editor</a>
+      <a href="/sources">Source Review</a>
+      <a href="/assignments">Assignment Review</a>
+      <a href="/mergers">Merge Manager</a>
+      <a href="/gr-index">Index Review</a>
+      <a href="/transcription-queue">Transcription Queue</a>
+      <a href="/intake">Intake</a>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/day">Day View</a>
+      <a href="/alleluias" class="active">Alleluias</a>
+    </nav>
+  </header>
+
+  <main id="al-main">
+    <p id="al-intro">Graduale Romanum Alleluias grouped by the melody of the Alleluia and its jubilus
+      (the verse is not compared). Each group is named for its first chant in the book.</p>
+    <p id="al-status">Loading…</p>
+    <div id="al-tree"></div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/gh/drj-chantschool/exsurge@v2.2.0-liturgio.2/dist/exsurge.min.js"></script>
+<script src="/static/chant-render.js"></script>
+<script src="/static/alleluias.js"></script>
+</body>
+</html>

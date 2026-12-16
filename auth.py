@@ -74,12 +74,19 @@ LIMITED_API_EXACT = {
 LIMITED_API_PREFIXES = ('/api/browse/group/', '/api/day/')
 _GROUP_CHANTS_RE = re.compile(r'/api/chant_groups/\d+/chants')
 
+# Pages and API calls only ADMIN_LEVEL may open (the nav link is added by auth.js).
+ADMIN_ONLY = {'/alleluias', '/static/alleluias.html', '/api/alleluia_classification'}
+
 def _limited_may(method: str, path: str) -> bool:
     if method not in ('GET', 'HEAD'):
         return False
     return (path in LIMITED_PAGES or path in LIMITED_API_EXACT
             or path.startswith('/static/') or path.startswith(LIMITED_API_PREFIXES)
             or bool(_GROUP_CHANTS_RE.fullmatch(path)))
+
+def path_is_admin_only(path: str, user: dict) -> bool:
+    """True when `user` may not have `path` because it is for administrators."""
+    return path in ADMIN_ONLY and user['role_level'] < ADMIN_LEVEL
 
 def new_token() -> str:
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -305,6 +312,8 @@ class Auth:
         if request.method not in ('GET', 'HEAD') and user['role_level'] < WRITE_LEVEL:
             return JSONResponse({'detail': f"Role {user['role_name']} cannot make changes"},
                                 status_code=403)
+        if path_is_admin_only(request.url.path, user):
+            return JSONResponse({'detail': 'Administrators only'}, status_code=403)
         request.state.user = user
         request.state.via_token = True
         return await call_next(request)
@@ -328,6 +337,10 @@ class Auth:
                 return RedirectResponse('/', status_code=303)
             return JSONResponse({'detail': f"Role {user['role_name']} cannot access this"},
                                 status_code=403)
+        if path_is_admin_only(path, user):
+            if not path.startswith('/api/'):
+                return RedirectResponse('/', status_code=303)
+            return JSONResponse({'detail': 'Administrators only'}, status_code=403)
         if (request.method not in ('GET', 'HEAD', 'OPTIONS') and path not in SELF_SERVICE
                 and user['role_level'] < WRITE_LEVEL):
             return JSONResponse({'detail': f"Role {user['role_name']} cannot make changes"},

@@ -5601,6 +5601,77 @@ def api_dashboard_coverage(scope: str = Query(default='all')):
         raise HTTPException(503, str(exc))
 
 
+# ── Alleluia classification (/alleluias, admin only) ──────────────────────────
+
+@app.get("/api/alleluia_classification")
+def get_alleluia_classification():
+    """Graduale Romanum Alleluias as mode → melody class → chants. The classes are
+    built by liturgio-tools/scripts/classify_alleluias_2026_12_16.py."""
+    try:
+        with ro().connect() as conn:
+            rows = conn.execute(text("""
+                SELECT a.chant_uuid, a.mode, a.class_num, a.class_label, a.is_exact,
+                       a.alleluia_gabc, c.incipit, c.version, c.chant_group_id
+                FROM alleluia_classification a JOIN chants c ON c.chant_uuid = a.chant_uuid
+                ORDER BY a.mode, a.class_num, c.incipit
+            """)).mappings().all()
+            uses = conn.execute(text("""
+                SELECT l.chant_uuid, l.lit_epoch_slug, e.title, l.wkday, l.cycle_sun,
+                       l.printed_page_num
+                FROM lit_part_sources l
+                JOIN service_part s ON s.part_id = l.part_id
+                JOIN alleluia_classification a ON a.chant_uuid = l.chant_uuid
+                LEFT JOIN lit_epoch e ON e.slug = l.lit_epoch_slug
+                WHERE l.book = 'GRADUALE' AND s.part_code IN ('al', 'al1')
+                ORDER BY e.sort_order, l.lit_epoch_slug, l.wkday, l.cycle_sun
+            """)).mappings().all()
+            index_pages = conn.execute(text("""
+                SELECT i.chant_uuid, i.page FROM chant_indices i
+                JOIN alleluia_classification a ON a.chant_uuid = i.chant_uuid
+                WHERE i.book = 'GRADUALE' AND i.section_type = 'alleluia' AND i.page IS NOT NULL
+            """)).mappings().all()
+    except DBAPIError as exc:
+        if getattr(exc.orig, 'errno', None) == 1146:     # table not built / not synced yet
+            raise HTTPException(503, 'The Alleluia classification has not been built on this server')
+        raise
+
+    pages: dict = {}
+    for r in index_pages:
+        pages.setdefault(r['chant_uuid'], set()).add(str(r['page']))
+    used: dict = {}
+    for r in uses:
+        label = r['title'] or r['lit_epoch_slug'] or '?'
+        if r['wkday']:
+            label += ', ' + ('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
+                             'Friday', 'Saturday')[r['wkday'] - 1]
+        if r['cycle_sun'] is not None:
+            label += f" (year {('C', 'A', 'B')[r['cycle_sun'] % 3]})"
+        seen = used.setdefault(r['chant_uuid'], [])
+        if label not in seen:
+            seen.append(label)
+        if r['printed_page_num']:
+            pages.setdefault(r['chant_uuid'], set()).add(r['printed_page_num'])
+
+    modes: dict = {}
+    for r in rows:
+        classes = modes.setdefault(r['mode'], {})
+        cls = classes.setdefault(r['class_num'], {
+            'class_num': r['class_num'], 'label': r['class_label'],
+            'alleluia_gabc': r['alleluia_gabc'], 'members': []})
+        cls['members'].append({
+            'chant_uuid': r['chant_uuid'], 'chant_group_id': r['chant_group_id'],
+            'incipit': r['incipit'], 'version': r['version'],
+            'is_exact': bool(r['is_exact']),
+            'gr_pages': sorted(pages.get(r['chant_uuid'], ()), key=lambda p: (len(p), p)),
+            'uses': used.get(r['chant_uuid'], []),
+        })
+    for classes in modes.values():
+        for cls in classes.values():     # book order; chants without a page last
+            cls['members'].sort(key=lambda m: (not m['gr_pages'],
+                                               [(len(p), p) for p in m['gr_pages'][:1]], m['incipit'] or ''))
+    return {'modes': [{'mode': m, 'classes': list(c.values())} for m, c in modes.items()]}
+
+
 # ── Static / SPA ──────────────────────────────────────────────────────────────
 _STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
@@ -5655,6 +5726,10 @@ def dashboard_page():
 @app.get("/day")
 def day_page():
     return FileResponse(os.path.join(_STATIC_DIR, "day.html"))
+
+@app.get("/alleluias")
+def alleluias_page():
+    return FileResponse(os.path.join(_STATIC_DIR, "alleluias.html"))
 
 @app.get("/intake")
 def intake_page():

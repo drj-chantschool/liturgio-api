@@ -36,6 +36,14 @@
         if (p !== '/' && p !== '/day') a.remove();
       });
     }
+    // Admin-only pages (auth.py ADMIN_ONLY) get their link here, so other
+    // pages' hand-written navs don't list them.
+    const nav = document.getElementById('page-nav');
+    if (nav && user.is_admin && !nav.querySelector('a[href="/alleluias"]')) {
+      const a = el('a', null, 'Alleluias');
+      a.href = '/alleluias';
+      nav.append(a);
+    }
     // "Liturgio — Day View": the part after the dash is hidden on phones.
     const h1 = header.querySelector('h1');
     if (h1 && h1.textContent.includes(' — ')) {
