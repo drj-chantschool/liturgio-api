@@ -10,6 +10,8 @@ function el(tag, cls, text) {
   return e;
 }
 
+const BOOK_NAMES = { GRADUALE: 'GR 1974', GR08: 'GR 1908' };
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 
 async function renderMember(member, box) {
@@ -31,11 +33,15 @@ function memberBox(member) {
   link.href = '/?open=' + member.chant_group_id;   // Chant Browser card
   title.append(link);
   const meta = [];
-  if (member.version) meta.push(member.version);
-  if (member.gr_pages.length) meta.push('GR p. ' + member.gr_pages.join(', '));
+  if (member.version) meta.push('score: ' + member.version);
   if (!member.is_exact) meta.push('slight variant of the group’s melody');
   box.append(title, el('div', 'al-meta', meta.join(' · ')));
-  if (member.uses.length) box.append(el('div', 'al-meta', member.uses.join('; ')));
+  for (const b of member.books) {
+    let line = BOOK_NAMES[b.book] || b.book;
+    if (b.pages.length) line += ' p. ' + b.pages.join(', ');
+    if (b.uses.length) line += ' — ' + b.uses.join('; ');
+    box.append(el('div', 'al-meta', line));
+  }
   return box;
 }
 

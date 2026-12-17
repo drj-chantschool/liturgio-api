@@ -5603,42 +5603,48 @@ def api_dashboard_coverage(scope: str = Query(default='all')):
 
 # ── Alleluia classification (/alleluias, admin only) ──────────────────────────
 
+_ALLELUIA_BOOKS = ('GRADUALE', 'GR08')     # display order: 1974 before 1908
+
+
 @app.get("/api/alleluia_classification")
 def get_alleluia_classification():
-    """Graduale Romanum Alleluias as mode → melody class → chants. The classes are
-    built by liturgio-tools/scripts/classify_alleluias_2026_12_16.py."""
+    """Graduale Romanum (1974 and 1908) Alleluias as mode → melody class → chant
+    group. Each chant group appears once; its editions' pages and days are
+    merged per book. The classes are built by
+    liturgio-tools/scripts/classify_alleluias_2026_12_16.py."""
     try:
         with ro().connect() as conn:
             rows = conn.execute(text("""
                 SELECT a.chant_uuid, a.mode, a.class_num, a.class_label, a.is_exact,
                        a.alleluia_gabc, c.incipit, c.version, c.chant_group_id
                 FROM alleluia_classification a JOIN chants c ON c.chant_uuid = a.chant_uuid
-                ORDER BY a.mode, a.class_num, c.incipit
+                ORDER BY a.mode, a.class_num, c.chant_group_id, c.chant_uuid
             """)).mappings().all()
             uses = conn.execute(text("""
-                SELECT l.chant_uuid, l.lit_epoch_slug, e.title, l.wkday, l.cycle_sun,
+                SELECT l.chant_uuid, l.book, l.lit_epoch_slug, e.title, l.wkday, l.cycle_sun,
                        l.printed_page_num
                 FROM lit_part_sources l
                 JOIN service_part s ON s.part_id = l.part_id
                 JOIN alleluia_classification a ON a.chant_uuid = l.chant_uuid
                 LEFT JOIN lit_epoch e ON e.slug = l.lit_epoch_slug
-                WHERE l.book = 'GRADUALE' AND s.part_code IN ('al', 'al1')
+                WHERE l.book IN ('GRADUALE', 'GR08') AND s.part_code IN ('al', 'al1')
                 ORDER BY e.sort_order, l.lit_epoch_slug, l.wkday, l.cycle_sun
             """)).mappings().all()
             index_pages = conn.execute(text("""
-                SELECT i.chant_uuid, i.page FROM chant_indices i
+                SELECT i.chant_uuid, i.book, i.page FROM chant_indices i
                 JOIN alleluia_classification a ON a.chant_uuid = i.chant_uuid
-                WHERE i.book = 'GRADUALE' AND i.section_type = 'alleluia' AND i.page IS NOT NULL
+                WHERE i.book IN ('GRADUALE', 'GR08') AND i.section_type = 'alleluia'
+                  AND i.page IS NOT NULL
             """)).mappings().all()
     except DBAPIError as exc:
         if getattr(exc.orig, 'errno', None) == 1146:     # table not built / not synced yet
             raise HTTPException(503, 'The Alleluia classification has not been built on this server')
         raise
 
-    pages: dict = {}
+    pages: dict = {}        # (chant_uuid, book) -> printed pages
     for r in index_pages:
-        pages.setdefault(r['chant_uuid'], set()).add(str(r['page']))
-    used: dict = {}
+        pages.setdefault((r['chant_uuid'], r['book']), set()).add(str(r['page']))
+    used: dict = {}         # (chant_uuid, book) -> day labels, in calendar order
     for r in uses:
         label = r['title'] or r['lit_epoch_slug'] or '?'
         if r['wkday']:
@@ -5646,29 +5652,41 @@ def get_alleluia_classification():
                              'Friday', 'Saturday')[r['wkday'] - 1]
         if r['cycle_sun'] is not None:
             label += f" (year {('C', 'A', 'B')[r['cycle_sun'] % 3]})"
-        seen = used.setdefault(r['chant_uuid'], [])
-        if label not in seen:
-            seen.append(label)
+        used.setdefault((r['chant_uuid'], r['book']), {})[label] = None
         if r['printed_page_num']:
-            pages.setdefault(r['chant_uuid'], set()).add(r['printed_page_num'])
+            pages.setdefault((r['chant_uuid'], r['book']), set()).add(r['printed_page_num'])
+
+    def page_key(p):
+        return (len(p), p)
+
+    def member(editions):
+        books = []
+        for book in _ALLELUIA_BOOKS:
+            keys = [(e['chant_uuid'], book) for e in editions]
+            book_pages = set().union(*(pages.get(k, ()) for k in keys))
+            days = list(dict.fromkeys(d for k in keys for d in used.get(k, ())))
+            if book_pages or days:
+                books.append({'book': book, 'pages': sorted(book_pages, key=page_key), 'uses': days})
+        # Show the score of the 1974 edition when there is one.
+        shown = min(editions, key=lambda e: (
+            not any((e['chant_uuid'], 'GRADUALE') in d for d in (pages, used)), e['chant_uuid']))
+        return {'chant_uuid': shown['chant_uuid'], 'chant_group_id': shown['chant_group_id'],
+                'incipit': shown['incipit'], 'version': shown['version'],
+                'is_exact': all(e['is_exact'] for e in editions), 'books': books}
+
+    def member_order(m):    # book order: 1974 pages, then chants only in the 1908 book
+        first = {b['book']: page_key(b['pages'][0]) for b in m['books'] if b['pages']}
+        return (*(first.get(b, (99, '')) for b in _ALLELUIA_BOOKS), m['incipit'] or '')
 
     modes: dict = {}
     for r in rows:
-        classes = modes.setdefault(r['mode'], {})
-        cls = classes.setdefault(r['class_num'], {
+        cls = modes.setdefault(r['mode'], {}).setdefault(r['class_num'], {
             'class_num': r['class_num'], 'label': r['class_label'],
-            'alleluia_gabc': r['alleluia_gabc'], 'members': []})
-        cls['members'].append({
-            'chant_uuid': r['chant_uuid'], 'chant_group_id': r['chant_group_id'],
-            'incipit': r['incipit'], 'version': r['version'],
-            'is_exact': bool(r['is_exact']),
-            'gr_pages': sorted(pages.get(r['chant_uuid'], ()), key=lambda p: (len(p), p)),
-            'uses': used.get(r['chant_uuid'], []),
-        })
+            'alleluia_gabc': r['alleluia_gabc'], 'members': {}})
+        cls['members'].setdefault(r['chant_group_id'], []).append(r)
     for classes in modes.values():
-        for cls in classes.values():     # book order; chants without a page last
-            cls['members'].sort(key=lambda m: (not m['gr_pages'],
-                                               [(len(p), p) for p in m['gr_pages'][:1]], m['incipit'] or ''))
+        for cls in classes.values():
+            cls['members'] = sorted(map(member, cls['members'].values()), key=member_order)
     return {'modes': [{'mode': m, 'classes': list(c.values())} for m, c in modes.items()]}
 
 
