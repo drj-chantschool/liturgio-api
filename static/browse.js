@@ -373,7 +373,7 @@ function versionHtml(v) {
     v.tags.length ? `<span>Tags: ${v.tags.map(esc).join(', ')}</span>` : '',
   ].join('');
   const gb = v.src === 'gregobase'
-    ? `<a class="cb-btn" href="https://gregobase.selapa.net/chant.php?id=${encodeURIComponent(v.chant_id)}" target="_blank" rel="noopener">GregoBase ↗</a>`
+    ? `<a class="cb-btn" href="https://gregobase.net/chant/${encodeURIComponent(v.chant_id)}" target="_blank" rel="noopener">GregoBase ↗</a>`
     : '';
   const sources = v.sources.length
     ? `<div class="cb-sub">Printed in</div><ul class="cb-sources">` +
