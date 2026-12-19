@@ -44,8 +44,27 @@ function applyChantStyle(ctxt) {
 // goes in front of `gabc` unless `gabc` already has a header of its own.
 function fullGabc(gabc, header) {
   gabc = (gabc || '').trim();
-  if (!header || gabc.includes('%%')) return gabc;
-  return header.trim() + '\n%%\n' + gabc;
+  let full = (!header || gabc.includes('%%')) ? gabc : header.trim() + '\n%%\n' + gabc;
+  return withNabcLines(full);
+}
+
+// Some GregoBase transcriptions carry St. Gall neume (NABC) snippets in the notes,
+// e.g. "A(h_f|cl-)do(gf|cl)", but their header never says `nabc-lines`. Without it
+// the snippets between the |s are read as GABC notes and the score fills with stray
+// punctums. If the notation has |s and the header has no nabc-lines, add one
+// line per | (the most any note group uses), as Gregorio would need.
+function withNabcLines(full) {
+  const at = full.lastIndexOf('%%');
+  const header = at < 0 ? '' : full.slice(0, at);
+  const body = at < 0 ? full : full.slice(at + 2);
+  if (/^\s*nabc-lines\s*:/mi.test(header)) return full;
+  let lines = 0;
+  for (const m of body.matchAll(/\(([^()]*)\)/g)) {
+    const n = m[1].split('|').length - 1;
+    if (n > lines) lines = n;
+  }
+  if (!lines) return full;
+  return (at < 0 ? '' : header.replace(/\s*$/, '\n')) + `nabc-lines:${lines};\n%%` + body;
 }
 
 // Draw a chant into `container`.
