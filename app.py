@@ -1191,6 +1191,10 @@ def _day_parts_for_epoch(conn, jurisdiction: str, epoch_slug: str, ctx: dict) ->
     proper_only = {'VESPERS1'}
     if rclass in ('SOLEMNITY', 'FEAST'):
         proper_only |= _PROPER_ONLY_SERVICES
+    # Within the Christmas octave a saint's feast has no Vespers of its own: all
+    # is of the octave (OCO p967, p972).
+    if rclass == 'FEAST' and ctx.get('subseason') == 'IO':
+        proper_only = proper_only - {'VESPERS'}
     sql = (_DAY_PARTS_SQL
            .replace('{chain_sql}', chain_sql)
            .replace('{rank_in}', _in_list('rk', _lps_rank_codes(rank_code, wkday, season), params))
@@ -1542,6 +1546,7 @@ def get_day(date: str, jurisdiction: str = Query('US')):
                 'wkday': temporal['wkday'],
                 'wknum': _psalter_wknum(dt, temporal['season'], temporal['subseason'], temporal['wknum']),
                 'season': temporal['season'],
+                'subseason': temporal['subseason'],
             }
 
             observances: dict = {
