@@ -2564,9 +2564,9 @@ class ChantUuidResult(BaseModel):
 @app.get("/api/chant_by_uuid", response_model=ChantUuidResult)
 def get_chant_by_uuid(uuid: str):
     """Return GABC body for a chant referenced by a lit_part_sources.chant_uuid value
-    ('gregobase:<id>' or 'local:<local_chant_id>'), from chants."""
-    if not uuid.startswith(("gregobase:", "local:")):
-        raise HTTPException(400, "chant_uuid must start with 'gregobase:' or 'local:'")
+    ('gregobase:<id>', 'local:<local_chant_id>' or 'auth_test:<id>'), from chants."""
+    if not uuid.startswith(("gregobase:", "local:", "auth_test:")):
+        raise HTTPException(400, "chant_uuid must start with 'gregobase:', 'local:' or 'auth_test:'")
     try:
         with ro().connect() as conn:
             row = conn.execute(text("""
