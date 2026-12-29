@@ -99,7 +99,7 @@ Then open http://127.0.0.1:8000/ in a browser.
 Chants are readable by source (`chants.origin_source`) and book rows by book
 (`books` and every table keyed to it). On `/admin`, administrators make each one
 public or give it to users and groups. Anything unassigned is administrators
-only; `LOCAL` chants and the `GNM*` books always are. `lit_part_sources` rows
+only, as `LOCAL` chants and the `GNM*` books are at the start. `lit_part_sources` rows
 with no book go by their `assignment_authority_code` (the Missal's).
 
 `access.py` enforces this in a hook on the SQL engines, so new queries are

@@ -94,10 +94,6 @@ function resourceRow(r) {
   const counts = Object.entries(r.counts).map(([k, n]) => `${n.toLocaleString()} ${k}`);
   what.append(el('div', 'ac-name', r.name), el('div', 'ac-sub', [r.code, ...counts].join(' · ')));
   row.append(what);
-  if (r.admin_only) {
-    row.append(el('div', 'ac-fixed', 'Always admins only'));
-    return row;
-  }
 
   const put = (change, message) => save(message, 'PUT',
     `/api/admin/access/${r.kind}/${encodeURIComponent(r.code)}`,

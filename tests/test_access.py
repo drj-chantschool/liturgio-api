@@ -60,7 +60,9 @@ def test_unprotected_statements_are_untouched():
         assert restrict(sql, NOTHING, 's') == sql
 
 
-def test_only_admins_add_chants():
+def test_adding_chants_needs_the_local_source():
+    sql = 'INSERT INTO chants (a) VALUES (1)'
+    assert restrict(sql, Allowed(frozenset({'LOCAL'}), frozenset()), 's') == sql
     with pytest.raises(access.HTTPException) as e:
         restrict('INSERT INTO chants (a) VALUES (1)', GR, 's')
     assert e.value.status_code == 403
@@ -84,9 +86,8 @@ def test_grants_are_per_user_and_public_is_for_all():
     assert p.allowed(5).books == {'OCO', 'GRADUALE'}
 
 
-def test_gnm_and_local_are_admin_only_whatever_the_tables_say():
-    rows = [(BOOK, 'GNM1'), (BOOK, 'gnm-simplex'), (BOOK, 'GNM2'), (CHANT_SOURCE, 'LOCAL')]
-    assert policy(rows, [(5, *r) for r in rows]).allowed(5) == NOTHING
+def test_unassigned_is_admin_only():
+    assert policy().allowed(None) == policy().allowed(5) == NOTHING
 
 
 # ── The app ───────────────────────────────────────────────────────────────────
@@ -162,7 +163,6 @@ def test_admin_api_is_for_admins(client):
         assert client(who).get('/api/admin/access').status_code == 403
         assert client(who).put('/api/admin/access/BOOK/OCO', json={'is_public': True}).status_code == 403
     assert client('admin').get('/api/admin/access').status_code == 200
-    assert client('admin').put('/api/admin/access/BOOK/GNM1', json={'is_public': True}).status_code == 409
     assert client('admin').put('/api/admin/access/BOOK/NOPE', json={}).status_code == 404
     assert not auth._token_may('GET', '/api/admin/access')
 
@@ -178,6 +178,11 @@ def test_local_chants_are_hidden(client, samples, who):
     versions = client(who).get(f"/api/chant_groups/{samples['group']}/chants").json()
     assert {v['source'] for v in versions} == {'gregobase'}
     assert not any(g['n_local'] for g in client(who).get('/api/browse?limit=500').json()['groups'])
+
+
+def test_local_chants_can_be_granted(client, samples):
+    c = client('reader', grants=[(5, CHANT_SOURCE, 'LOCAL')])
+    assert c.get('/api/chant_by_uuid', params={'uuid': samples['local']}).status_code == 200
 
 
 def test_gregobase_can_be_closed_too(client):

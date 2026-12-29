@@ -44,13 +44,6 @@ _CACHE_TTL = 10     # seconds; each instance re-reads the policy tables this oft
 _log = logging.getLogger('liturgio.access')
 
 
-def is_admin_only(kind: str, code: str) -> bool:
-    """Never assignable, whatever the tables say: our own chants and the
-    Graduale Novi Mundi books (GNM, GNM1, GNM-simplex and later volumes)."""
-    code = code.upper()
-    return code == 'LOCAL' if kind == CHANT_SOURCE else code.startswith('GNM')
-
-
 # ── Who is asking ─────────────────────────────────────────────────────────────
 class Caller(NamedTuple):
     user_id: Optional[int]      # None = not signed in
@@ -123,7 +116,6 @@ class Policy:
         items = set(public)
         if user_id is not None:
             items |= {(kind, code) for uid, kind, code in grants if uid == user_id}
-        items = {(k, c) for k, c in items if not is_admin_only(k, c)}
         return Allowed(frozenset(c for k, c in items if k == CHANT_SOURCE),
                        frozenset(c for k, c in items if k == BOOK))
 
@@ -203,7 +195,7 @@ def restrict(sql: str, allowed: Allowed, schema: str) -> str:
             return sql
         if m.group(1).lower() == 'chants' and 'LOCAL' in allowed.sources:
             return sql
-        raise HTTPException(403, 'Only administrators can add chants')
+        raise HTTPException(403, "You don't have access to Liturgio's own chants")
     raise RuntimeError('Statement uses a protected table in a form access.py cannot restrict')
 
 
@@ -329,8 +321,7 @@ def admin_router(ro: Callable, writer: Callable, policy: Policy) -> APIRouter:
         return {
             'resources': [{
                 'kind': k, 'code': c, 'name': r['name'], 'counts': r['counts'],
-                'admin_only': is_admin_only(k, c),
-                'is_public': (k, c) in public and not is_admin_only(k, c),
+                'is_public': (k, c) in public,
                 'user_ids': user_grants.get((k, c), []), 'group_ids': group_grants.get((k, c), []),
             } for (k, c), r in resources.items()],
             'users': [{
@@ -350,8 +341,6 @@ def admin_router(ro: Callable, writer: Callable, policy: Policy) -> APIRouter:
         with ro().connect() as conn:
             if (kind, code) not in _resources(conn):
                 raise HTTPException(404, 'No such chant source or book')
-        if is_admin_only(kind, code):
-            raise HTTPException(409, f'{code} is for administrators only')
         key = {'k': kind, 'c': code}
         with write() as conn:
             conn.execute(text("""

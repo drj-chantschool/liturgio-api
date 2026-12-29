@@ -19,7 +19,6 @@
 .ac-row + .ac-row { border-top: 1px solid var(--border); }
 .ac-name { font-size: 0.95rem; overflow-wrap: anywhere; }
 .ac-sub { font-size: 0.76rem; color: var(--text-muted); margin-top: 0.15rem; }
-.ac-fixed { font-size: 0.85rem; color: var(--text-muted); }
 
 #ac-main select, #ac-main input[type=text] {
   font: inherit; font-size: 0.85rem; padding: 0.3rem 0.45rem; min-width: 0;
