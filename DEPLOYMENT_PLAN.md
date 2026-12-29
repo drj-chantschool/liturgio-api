@@ -97,6 +97,19 @@ made on DO with `manage_users.py ... --do`, which writes **only** to DO. Without
 `--do`, the command writes only to local. The two user sets are independent.
 `p_app_role` is a normal lookup table and is still synced.
 
+## Row access rollout to prod (pending)
+
+Do steps 1-3 **before** deploying the code. Without the tables the new code runs, but
+everyone except administrators sees nothing.
+
+1. On DO as `doadmin`, run `liturgio-tools/sql/make-access-control.sql`. These tables are
+   in `sync_to_do.py`'s `KEEP_ON_DO`: they refer to DO's own users and are never synced.
+2. Create the `liturgio_acl` DB user with the grants in that file's header; keep a copy of
+   the password in keyring `liturgio-mysql-do` / `liturgio_acl`.
+3. Add the App Platform env var `LITURGIO_ACL_DB_PASSWORD` (type `SECRET`, RUN_TIME).
+   Without it `/admin` still shows the settings, but saving answers 503.
+4. Deploy, then assign the books on the live `/admin`. Local settings do not carry over.
+
 ## Review queue rollout (in progress, liturgio-api #1)
 
 Prod will record proposed edits in `edit_queue` instead of writing the real

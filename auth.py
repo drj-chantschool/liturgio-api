@@ -29,12 +29,14 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+import access
+
 COOKIE_NAME = 'liturgio_session'
 SESSION_TTL = 7 * 24 * 3600
 
 # Minimum role_level for anything other than GET/HEAD/OPTIONS (see p_app_role).
 WRITE_LEVEL = 50
-ADMIN_LEVEL = 90
+ADMIN_LEVEL = access.ADMIN_LEVEL
 
 # Reachable without a session: the login page, its assets, and the auth calls.
 PUBLIC_PATHS = {
@@ -75,7 +77,24 @@ LIMITED_API_PREFIXES = ('/api/browse/group/', '/api/day/')
 _GROUP_CHANTS_RE = re.compile(r'/api/chant_groups/\d+/chants')
 
 # Pages and API calls only ADMIN_LEVEL may open (the nav link is added by auth.js).
-ADMIN_ONLY = {'/alleluias', '/static/alleluias.html', '/api/alleluia_classification'}
+ADMIN_ONLY = {'/alleluias', '/static/alleluias.html', '/api/alleluia_classification',
+              '/admin', '/static/admin.html'}
+# Groups and row access (access.py). Writable in prod too, as liturgio_acl.
+ADMIN_API = '/api/admin/'
+
+# The Chant Browser and Day View are public: what a visitor who isn't signed in
+# may GET. Which chants and books the answers contain is up to access.py.
+ANON_PATHS = {
+    '/', '/browse', '/day',
+    '/api/browse', '/api/browse/facets', '/api/chant_by_uuid',
+    '/static/auth.js', '/static/chant-render.js',
+    '/static/browse.css', '/static/browse.js', '/static/day.css', '/static/day.js',
+}
+
+def _anon_may(method: str, path: str) -> bool:
+    return method in ('GET', 'HEAD') and (
+        path in ANON_PATHS or path.startswith(LIMITED_API_PREFIXES)
+        or bool(_GROUP_CHANTS_RE.fullmatch(path)))
 
 def _limited_may(method: str, path: str) -> bool:
     if method not in ('GET', 'HEAD'):
@@ -86,7 +105,8 @@ def _limited_may(method: str, path: str) -> bool:
 
 def path_is_admin_only(path: str, user: dict) -> bool:
     """True when `user` may not have `path` because it is for administrators."""
-    return path in ADMIN_ONLY and user['role_level'] < ADMIN_LEVEL
+    return ((path in ADMIN_ONLY or path.startswith(ADMIN_API))
+            and user['role_level'] < ADMIN_LEVEL)
 
 def new_token() -> str:
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -95,7 +115,7 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 def _token_may(method: str, path: str) -> bool:
-    if path.startswith('/auth/') or path in TOKEN_DENIED:
+    if path.startswith(('/auth/', ADMIN_API)) or path in TOKEN_DENIED:
         return False
     if method in ('GET', 'HEAD'):
         return True
@@ -316,10 +336,12 @@ class Auth:
             return JSONResponse({'detail': 'Administrators only'}, status_code=403)
         request.state.user = user
         request.state.via_token = True
+        access.set_caller(user)
         return await call_next(request)
 
     async def middleware(self, request: Request, call_next):
         path = request.url.path
+        access.set_caller(None)
         authz = request.headers.get('authorization')
         if authz is not None:
             return await self._token_request(request, call_next, authz)
@@ -327,6 +349,8 @@ class Auth:
             return await call_next(request)
         user = self.current_user(request)
         if user is None:
+            if _anon_may(request.method, path):
+                return await call_next(request)
             if path.startswith('/api/') or request.method not in ('GET', 'HEAD'):
                 return JSONResponse({'detail': 'Not logged in'}, status_code=401)
             nxt = path + (f'?{request.url.query}' if request.url.query else '')
@@ -346,6 +370,7 @@ class Auth:
             return JSONResponse({'detail': f"Role {user['role_name']} cannot make changes"},
                                 status_code=403)
         request.state.user = user
+        access.set_caller(user)
         return await call_next(request)
 
     def login(self, request: Request, username: str, password: str):

@@ -1,6 +1,7 @@
 // Loaded first on every page: sends the browser to /login when the session
 // lapses (any fetch → 401), and shows the signed-in user + Sign out in the
-// header. window.currentUser resolves to the /api/me payload (or null).
+// header, or a Sign in link on the public pages (Chant Browser, Day View).
+// window.currentUser resolves to the /api/me payload (or null).
 (function () {
   function toLogin() {
     const here = location.pathname + location.search;
@@ -27,10 +28,10 @@
 
   function render(user) {
     const header = document.querySelector('header');
-    if (!header || !user) return;
-    // Read-only accounts get only the Chant Browser and Day View (enforced
-    // server-side in auth.py LIMITED_*); hide the other nav links.
-    if (user.role_level < 50) {
+    if (!header) return;
+    // Visitors and read-only accounts get only the Chant Browser and Day View
+    // (enforced server-side in auth.py ANON_PATHS, LIMITED_*); hide the other nav links.
+    if (!user || user.role_level < 50) {
       document.querySelectorAll('#page-nav a').forEach((a) => {
         const p = new URL(a.href, location.origin).pathname;
         if (p !== '/' && p !== '/day') a.remove();
@@ -39,10 +40,13 @@
     // Admin-only pages (auth.py ADMIN_ONLY) get their link here, so other
     // pages' hand-written navs don't list them.
     const nav = document.getElementById('page-nav');
-    if (nav && user.is_admin && !nav.querySelector('a[href="/alleluias"]')) {
-      const a = el('a', null, 'Alleluias');
-      a.href = '/alleluias';
-      nav.append(a);
+    if (nav && user && user.is_admin) {
+      for (const [href, label] of [['/alleluias', 'Alleluias'], ['/admin', 'Access']]) {
+        if (nav.querySelector(`a[href="${href}"]`)) continue;
+        const a = el('a', null, label);
+        a.href = href;
+        nav.append(a);
+      }
     }
     // "Liturgio — Day View": the part after the dash is hidden on phones.
     const h1 = header.querySelector('h1');
@@ -54,6 +58,14 @@
 
     const badge = el('div');
     badge.id = 'auth-badge';
+    if (!user) {
+      const signIn = el('a', 'auth-signin', 'Sign in');
+      signIn.href = '/login';
+      signIn.addEventListener('click', (e) => { e.preventDefault(); toLogin(); });
+      badge.append(signIn);
+      header.append(badge);
+      return;
+    }
     const name = el('a', 'auth-name', user.display_name);
     name.href = '/profile';
     name.title = 'Profile & password';

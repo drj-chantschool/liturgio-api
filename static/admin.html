@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liturgio — Access</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/auth.js?v=4"></script>
+  <link rel="stylesheet" href="/static/admin.css">
+  <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Liturgio — Access</h1>
+    <nav id="page-nav">
+      <a href="/">Chant Browser</a>
+      <a href="/editor">Chant Editor</a>
+      <a href="/sources">Source Review</a>
+      <a href="/assignments">Assignment Review</a>
+      <a href="/mergers">Merge Manager</a>
+      <a href="/gr-index">Index Review</a>
+      <a href="/transcription-queue">Transcription Queue</a>
+      <a href="/intake">Intake</a>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/day">Day View</a>
+      <a href="/alleluias">Alleluias</a>
+      <a href="/admin" class="active">Access</a>
+    </nav>
+  </header>
+
+  <main id="ac-main">
+    <p id="ac-status" role="status" aria-live="polite">Loading…</p>
+    <div id="ac-body" hidden>
+      <section>
+        <h2>Chant sources</h2>
+        <p class="ac-intro">Who can see the chants of each source. Changes save as you make them.</p>
+        <div id="ac-sources" class="ac-list"></div>
+      </section>
+      <section>
+        <h2>Books</h2>
+        <p class="ac-intro">Who can see each book’s pages, index and assignments.</p>
+        <div id="ac-books" class="ac-list"></div>
+      </section>
+      <section>
+        <h2>Groups</h2>
+        <p class="ac-intro">Give a group access above and every member has it.</p>
+        <div id="ac-groups" class="ac-list"></div>
+        <form id="ac-new-group">
+          <label for="ac-new-name">New group</label>
+          <input id="ac-new-name" type="text" maxlength="80" required autocomplete="off">
+          <button type="submit" class="btn-primary">Create group</button>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="/static/admin.js"></script>
+</body>
+</html>

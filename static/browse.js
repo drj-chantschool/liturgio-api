@@ -529,9 +529,12 @@ document.body.appendChild(ctxMenu);
 
 function hideCtxMenu() { ctxMenu.hidden = true; }
 
+let canCompose = false;
+window.currentUser?.then(u => { canCompose = !!u?.can_write; });
+
 resultsEl.addEventListener('contextmenu', e => {
   const li = e.target.closest('.cb-row');
-  if (!li) return;
+  if (!li || !canCompose) return;
   e.preventDefault();
   // Inside an open row, compose from the version under the pointer
   const vEl = e.target.closest('.cb-version')?.querySelector('[data-uuid]');

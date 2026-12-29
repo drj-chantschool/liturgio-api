@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ValidationError, computed_field, model_validator
 
+import access
 import auth
 from gabc_tools.elements import (
     elements_gabc_body, elements_gabc_header, elements_verses_html, load_elements, to_elements,
@@ -76,8 +77,15 @@ _SQL_MODE = ('ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DAT
              'ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION')
 
 def _engine(user: str, password_env: str = 'LITURGIO_DB_PASSWORD'):
-    if user not in _engines and _PROD:
-        _engines[user] = create_engine(
+    if user not in _engines:
+        engine = _create_engine(user, password_env)
+        access.install(engine, _policy)     # before anything can use it
+        _engines[user] = engine
+    return _engines[user]
+
+def _create_engine(user: str, password_env: str):
+    if _PROD:
+        return create_engine(
             f"mysql+mysqlconnector://{user}:{os.environ[password_env]}"
             f"@{_DB_HOST}:{os.environ.get('LITURGIO_DB_PORT', '25060')}"
             f"/{os.environ.get('LITURGIO_DB_NAME', 'liturgio')}",
@@ -91,23 +99,24 @@ def _engine(user: str, password_env: str = 'LITURGIO_DB_PASSWORD'):
             pool_pre_ping=True,
             pool_recycle=1800,
         )
-    if user not in _engines:
-        pw = keyring.get_password('liturgio-mysql', user)
-        if not pw:
-            raise RuntimeError(
-                f"No keyring entry for liturgio-mysql / {user}. "
-                f"Set it with: python -c \"import keyring; "
-                f"keyring.set_password('liturgio-mysql', '{user}', 'PASSWORD')\""
-            )
-        _engines[user] = create_engine(
-            f'mysql+mysqlconnector://{user}:{pw}@localhost:3306/liturgio',
-            future=True,
-            pool_pre_ping=True,
+    pw = keyring.get_password('liturgio-mysql', user)
+    if not pw:
+        raise RuntimeError(
+            f"No keyring entry for liturgio-mysql / {user}. "
+            f"Set it with: python -c \"import keyring; "
+            f"keyring.set_password('liturgio-mysql', '{user}', 'PASSWORD')\""
         )
-    return _engines[user]
+    return create_engine(
+        f'mysql+mysqlconnector://{user}:{pw}@localhost:3306/liturgio',
+        future=True,
+        pool_pre_ping=True,
+    )
 
 def ro():
     return _engine(os.environ.get('LITURGIO_DB_USER', 'liturgio_ro'))
+
+# Who may read which rows (access.py): applied to every engine above.
+_policy = access.Policy(ro)
 
 def rw():
     if _READ_ONLY:
@@ -136,6 +145,16 @@ def signup_writer():
         raise HTTPException(503, auth.SIGNUP_DISABLED)
     return _engine(os.environ.get('LITURGIO_SIGNUP_DB_USER', 'liturgio_signup'),
                    'LITURGIO_SIGNUP_DB_PASSWORD')
+
+def acl_writer():
+    """Engine for /api/admin/ writes: liturgio_acl in prod, which can only touch the
+    group and access tables (liturgio-tools/sql/make-access-control.sql). Locally jcost."""
+    if not _PROD:
+        return _engine('jcost')
+    if not os.environ.get('LITURGIO_ACL_DB_PASSWORD'):
+        raise HTTPException(503, access.ACCESS_DISABLED)
+    return _engine(os.environ.get('LITURGIO_ACL_DB_USER', 'liturgio_acl'),
+                   'LITURGIO_ACL_DB_PASSWORD')
 
 QUEUE_DISABLED = 'Edit submissions are not enabled on this server yet'
 
@@ -175,7 +194,8 @@ def _spaces():
 @app.middleware("http")
 async def _read_only_guard(request, call_next):
     if (_READ_ONLY and request.method not in ("GET", "HEAD", "OPTIONS")
-            and request.url.path not in auth.READ_ONLY_EXEMPT):
+            and request.url.path not in auth.READ_ONLY_EXEMPT
+            and not request.url.path.startswith(auth.ADMIN_API)):
         return JSONResponse({"detail": "This deployment is read-only"}, status_code=403)
     return await call_next(request)
 
@@ -186,9 +206,10 @@ async def _read_only_guard(request, call_next):
 @app.middleware("http")
 async def _revalidate_assets(request, call_next):
     response = await call_next(request)
-    if (not request.url.path.startswith('/api/')
-            and 'cache-control' not in response.headers):
-        response.headers['Cache-Control'] = 'no-cache'
+    if 'cache-control' not in response.headers:
+        # API responses depend on who is asking, so no shared cache may keep them.
+        response.headers['Cache-Control'] = (
+            'private, no-cache' if request.url.path.startswith('/api/') else 'no-cache')
     return response
 
 
@@ -214,6 +235,7 @@ async def _edit_size_guard(request, call_next):
 # added later is outermost): anonymous requests get 401/redirect, not 403.
 _auth = auth.Auth(ro, _PROD, pw_writer=pw_writer, signup_writer=signup_writer)
 app.middleware("http")(_auth.middleware)
+app.include_router(access.admin_router(ro, acl_writer, _policy))
 
 # Account-request notifications go out through Resend's HTTP API (dallas-chant.com
 # is a verified sending domain). Best effort: the inactive user row is already
@@ -1029,7 +1051,8 @@ _DAY_PARTS_SQL = """
             sp.service_code, sp.part_code, sp.display_name, sp.display_order,
             lps.part_id, lps.text_id, lps.option_num, lps.option_txt,
             lps.jurisdiction                AS assignment_jurisdiction,
-            lps.assignment_authority_code, lps.notes, lps.chant_uuid,
+            lps.assignment_authority_code, lps.notes,
+            ch.chant_uuid,          -- not lps's: NULL when the reader may not see the chant
             lps.lit_epoch_slug, lps.book,
             COALESCE(lps.assignment_authority_code, '') AS authority_key,
             COALESCE(lps.chant_group_id, ch.chant_group_id) AS chant_group_id,
@@ -1780,6 +1803,8 @@ def create_assignment(group_id: int, body: AssignmentCreate):
                 LEFT JOIN lit_epoch le ON le.slug = lps.lit_epoch_slug
                 WHERE lps.text_id = :tid
             """), {'tid': new_id}).mappings().fetchone()
+            if row is None:     # the caller couldn't see what they just added: roll it back
+                raise HTTPException(403, "You don't have access to that book")
     except HTTPException:
         raise
     except Exception as exc:
@@ -3083,7 +3108,7 @@ def get_book_page_image(book: str, printed_page_num: str):
     return Response(
         content=bytes(row[0]),
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers={"Cache-Control": "private, max-age=3000"},
     )
 
 
@@ -4350,6 +4375,8 @@ def create_local_chant_for_index_entry(row_id: int, body: NewLocalChantRequest):
                 SET chant_uuid = :uuid, match_status = 'reviewed'
                 WHERE row_id = :rid
             """), {'uuid': f'local:{new_id}', 'rid': row_id})
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(503, str(exc))
 
@@ -4397,6 +4424,8 @@ def create_local_chant_for_assignment(text_id: int, body: NewLocalChantRequest):
             conn.execute(text("""
                 UPDATE lit_part_sources SET chant_uuid = :uuid WHERE text_id = :tid
             """), {'uuid': f'local:{new_id}', 'tid': text_id})
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(503, str(exc))
     return get_lit_part_assignment(text_id)
@@ -5753,6 +5782,10 @@ def day_page():
 @app.get("/alleluias")
 def alleluias_page():
     return FileResponse(os.path.join(_STATIC_DIR, "alleluias.html"))
+
+@app.get("/admin")
+def admin_page():
+    return FileResponse(os.path.join(_STATIC_DIR, "admin.html"))
 
 @app.get("/intake")
 def intake_page():

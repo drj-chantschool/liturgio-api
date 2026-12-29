@@ -53,7 +53,9 @@ for the `PUT /api/chants/{chant_id}` save endpoint. Set them with:
 
 ## Login and roles
 
-Every page and endpoint requires a login (see `auth.py`). Roles live in
+The Chant Browser (`/`) and Day View (`/day`) are public; every other page and
+endpoint requires a login (see `auth.py`). Which chants and books anyone sees is a
+separate, row-level rule: see "Row access" below. Roles live in
 `p_app_role`: `READONLY` can view everything, `EDITOR` can also use the write
 endpoints, and `ADMIN` is reserved for user management. Users are managed from
 the command line, against local MySQL (the master). Add `--do` to mirror a
@@ -91,3 +93,21 @@ on first run.
     uvicorn app:app --reload
 
 Then open http://127.0.0.1:8000/ in a browser.
+
+## Row access
+
+Chants are readable by source (`chants.origin_source`) and book rows by book
+(`books` and every table keyed to it). On `/admin`, administrators make each one
+public or give it to users and groups. Anything unassigned is administrators
+only; `LOCAL` chants and the `GNM*` books always are. `lit_part_sources` rows
+with no book go by their `assignment_authority_code` (the Missal's).
+
+`access.py` enforces this in a hook on the SQL engines, so new queries are
+covered without doing anything. For anyone but an administrator it refuses
+schema-qualified names (`liturgio.chants`), `v_chant_item` and `_bak` tables,
+and protected-table changes other than a plain `UPDATE`/`DELETE ... WHERE`. A
+new table holding chant or book content needs an entry in `_CONDITIONS`. A
+script that calls endpoints in-process sees only public rows unless wrapped in
+`access.unrestricted()`.
+
+Tests (local DB, read-only): `..\.venv\Scripts\python.exe -m pytest tests -q`

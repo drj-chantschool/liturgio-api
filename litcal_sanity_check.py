@@ -114,7 +114,8 @@ def check_date(dt: datetime.date, theirs: list, jurisdiction: str, show_undet: b
     """Return [(category, message), ...] for one date."""
     out = []
     try:
-        day = app.get_day(dt.isoformat(), jurisdiction=jurisdiction)
+        with app.access.unrestricted():
+            day = app.get_day(dt.isoformat(), jurisdiction=jurisdiction)
     except app.HTTPException as exc:
         return [('ERROR', f'our get_day: {exc.status_code} {exc.detail}')]
     if not theirs:
