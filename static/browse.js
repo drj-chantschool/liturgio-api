@@ -320,7 +320,7 @@ function renderDetail(li, d) {
     if (!view.compare && v.chant_uuid === view.active) cls.push('active');
     if (!versionMatches(v)) cls.push('dim');
     if (v.src === 'local') cls.push('local');
-    const label = v.src === 'local' ? `Local · ${v.version || ''}` : (v.version || 'gregobase');
+    const label = v.src === 'local' ? `Local · ${v.version || ''}` : (v.version || v.src);
     const tip = [v.incipit, partName(v.part || 'none'), 'mode ' + modeLabel(v.mode)].join(' · ');
     return `<button type="button" class="${cls.join(' ')}" data-uuid="${esc(v.chant_uuid)}" title="${esc(tip)}">${esc(label)}</button>`;
   }).join('');
@@ -366,7 +366,7 @@ function versionHtml(v) {
     `<span><b>${esc(v.incipit)}</b></span>`,
     `<span>${esc(partName(v.part || 'none'))}</span>`,
     `<span>Mode <b>${esc(modeLabel(v.mode))}</b></span>`,
-    `<span>${esc(v.src === 'local' ? 'Local' : 'GregoBase')} · ${esc(v.version || '—')}</span>`,
+    `<span>${esc({ local: 'Local', gregobase: 'GregoBase' }[v.src] || v.src)} · ${esc(v.version || '—')}</span>`,
     v.transcriber ? `<span>Transcriber: ${esc(v.transcriber)}</span>` : '',
     v.status ? `<span>Status: <b>${esc(v.status)}</b></span>` : '',
     v.commentary ? `<span>${esc(v.commentary)}</span>` : '',
@@ -396,7 +396,7 @@ function usagesHtml(d) {
     return `<div class="cb-sub">In Liturgio</div><div class="cb-none">Not assigned to any liturgical part yet.</div>`;
   }
   const label = new Map(d.versions.map(v => [v.chant_uuid,
-    v.src === 'local' ? `Local · ${v.version || ''}` : (v.version || 'gregobase')]));
+    v.src === 'local' ? `Local · ${v.version || ''}` : (v.version || v.src)]));
   return `<div class="cb-sub">In Liturgio (${d.usages.length})</div><ul class="cb-usages">` +
     d.usages.map(u =>
       `<li>${esc(u.epoch_title || u.lit_epoch_slug || '—')} ` +

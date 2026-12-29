@@ -1,6 +1,6 @@
 """Row access: who may read which chants and which books.
 
-Every chant has a source (chants.origin_source) and every book row a book
+Every chant has a source (chants.origin_source, named in p_chant_source) and every book row a book
 (p_sources.source_code). Each source and book is either public or restricted to
 the users and groups granted it on /admin; one nobody has assigned yet is
 readable by administrators only. Tables: liturgio-tools/sql/make-access-control.sql.
@@ -242,9 +242,10 @@ def _db_error(exc: DBAPIError):
 def _resources(conn) -> dict:
     """{(kind, code): {...}} for every chant source and book that has rows."""
     out = {}
-    for code, n in conn.execute(text(
-            "SELECT origin_source, COUNT(*) FROM chants GROUP BY origin_source ORDER BY origin_source")):
-        name = {'LOCAL': 'Liturgio’s own chants', 'GREGOBASE': 'GregoBase'}.get(code, code)
+    for code, name, n in conn.execute(text(
+            "SELECT s.source_code, s.display_name, COUNT(*) FROM chants c "
+            "JOIN p_chant_source s ON s.source_code = c.origin_source "
+            "GROUP BY s.source_code, s.display_name, s.sort_order ORDER BY s.sort_order, s.source_code")):
         out[(CHANT_SOURCE, code)] = {'name': name, 'counts': {'chants': n}}
     counts: dict = {}
     for label, sql in (

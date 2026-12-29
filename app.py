@@ -520,15 +520,15 @@ class RejectRequest(BaseModel):
 
 
 class ChantInGroup(BaseModel):
-    source: str          # 'local' or 'gregobase'
-    chant_id: str        # local_chant_id or str(gregobase_id)
+    source: str          # chants.origin_source in lower case: the chant_uuid prefix
+    chant_id: str        # the rest of the chant_uuid
     incipit: Optional[str] = None
-    gabc: Optional[str] = None   # full GABC (local) or body only (gregobase)
+    gabc: Optional[str] = None   # full GABC (local) or body only (imported)
     gabc_is_body: bool = False
     mode: Optional[str] = None
     version: Optional[str] = None
     status: Optional[str] = None       # local only
-    transcriber: Optional[str] = None  # gregobase only
+    transcriber: Optional[str] = None  # imported only
 
 
 class LitPartAssignmentUpdate(BaseModel):
@@ -2564,9 +2564,7 @@ class ChantUuidResult(BaseModel):
 @app.get("/api/chant_by_uuid", response_model=ChantUuidResult)
 def get_chant_by_uuid(uuid: str):
     """Return GABC body for a chant referenced by a lit_part_sources.chant_uuid value
-    ('gregobase:<id>', 'local:<local_chant_id>' or 'auth_test:<id>'), from chants."""
-    if not uuid.startswith(("gregobase:", "local:", "auth_test:")):
-        raise HTTPException(400, "chant_uuid must start with 'gregobase:', 'local:' or 'auth_test:'")
+    ('local:<uuid>', or '<source>:<origin_id>' such as 'gregobase:<id>'), from chants."""
     try:
         with ro().connect() as conn:
             row = conn.execute(text("""
@@ -3040,12 +3038,12 @@ def list_chants_in_group(group_id: int):
                 ORDER BY version, chant_uuid
             """), {'gid': group_id}).mappings().fetchall()
 
-            gb_rows = conn.execute(text("""
-                SELECT CAST(gc.origin_id AS UNSIGNED) AS gregobase_id, gc.incipit, gc.elements,
-                       gc.mode, gc.version, gc.transcriber
-                FROM chants gc
-                WHERE gc.chant_group_id = :gid AND gc.origin_source = 'GREGOBASE'
-                ORDER BY gregobase_id
+            imported_rows = conn.execute(text("""
+                SELECT LOWER(origin_source) AS source, origin_id, incipit, elements,
+                       mode, version, transcriber
+                FROM chants
+                WHERE chant_group_id = :gid AND origin_source <> 'LOCAL'
+                ORDER BY origin_source, CAST(origin_id AS UNSIGNED), origin_id
             """), {'gid': group_id}).mappings().fetchall()
     except Exception as exc:
         raise HTTPException(503, str(exc))
@@ -3062,10 +3060,10 @@ def list_chants_in_group(group_id: int):
             version=r['version'],
             status=r['status'],
         ))
-    for r in gb_rows:
+    for r in imported_rows:
         result.append(ChantInGroup(
-            source='gregobase',
-            chant_id=str(r['gregobase_id']),
+            source=r['source'],
+            chant_id=r['origin_id'],
             incipit=r['incipit'],
             gabc=score(r['elements'])['gabc_body'],
             gabc_is_body=True,
@@ -3655,9 +3653,6 @@ _CI_SELECT = """
 
 
 def _validate_chant_uuid(conn, chant_uuid: str):
-    kind, _, key = chant_uuid.partition(':')
-    if not ((kind == 'gregobase' and key.isdigit()) or (kind == 'local' and key)):
-        raise HTTPException(400, f"Malformed chant_uuid: {chant_uuid!r}")
     if not conn.execute(text("SELECT 1 FROM chants WHERE chant_uuid = :u"), {'u': chant_uuid}).fetchone():
         raise HTTPException(400, f"No such chant: {chant_uuid}")
 
@@ -4124,7 +4119,7 @@ class BrowseUsage(BaseModel):
 
 
 class BrowseVersion(BaseModel):
-    src: str                                  # 'gregobase' | 'local'
+    src: str                                  # chant_uuid prefix: 'gregobase', 'local', ...
     chant_id: str
     chant_uuid: str
     incipit: Optional[str] = None

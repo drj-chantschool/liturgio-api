@@ -96,7 +96,7 @@ Then open http://127.0.0.1:8000/ in a browser.
 
 ## Row access
 
-Chants are readable by source (`chants.origin_source`) and book rows by book
+Chants are readable by source (`chants.origin_source`, a `p_chant_source` row) and book rows by book
 (`books` and every table keyed to it). On `/admin`, administrators make each one
 public or give it to users and groups. Anything unassigned is administrators
 only, as `LOCAL` chants and the `GNM*` books are at the start. `lit_part_sources` rows

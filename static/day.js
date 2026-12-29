@@ -381,7 +381,7 @@ async function fetchGroupVersions(groupId) {
 }
 
 function versionLabel(v) {
-  const bits = [v.source === 'local' ? 'Local' : 'Gregobase', v.version || 'unspecified'];
+  const bits = [{ local: 'Local', gregobase: 'Gregobase' }[v.source] || v.source, v.version || 'unspecified'];
   if (v.incipit) bits.push(`“${v.incipit}”`);
   return bits.join(' · ');
 }
