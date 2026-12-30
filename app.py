@@ -15,11 +15,13 @@ from sqlalchemy import bindparam, create_engine, text
 from sqlalchemy.exc import DBAPIError
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from urllib.parse import urlencode
 from pydantic import BaseModel, ValidationError, computed_field, model_validator
 
 import access
 import auth
+import day_share
 from gabc_tools.elements import (
     elements_gabc_body, elements_gabc_header, elements_verses_html, load_elements, to_elements,
 )
@@ -5722,15 +5724,21 @@ def get_alleluia_classification():
 # ── Static / SPA ──────────────────────────────────────────────────────────────
 _STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
+def _og_page(request: Request, filename: str, tags: Optional[str] = None) -> HTMLResponse:
+    """A static page with its link-preview <meta> tags filled in (day_share.MARKER)."""
+    if tags is None:
+        tags = day_share.generic_meta(day_share.base_url(request))
+    return HTMLResponse(day_share.render_html(filename, tags), headers={"Cache-Control": "no-cache"})
+
 @app.get("/login")
 def login_page(request: Request, next: Optional[str] = None):
     if _auth.current_user(request):
         return RedirectResponse(auth.safe_next(next), status_code=303)
-    return FileResponse(os.path.join(_STATIC_DIR, "login.html"))
+    return _og_page(request, "login.html")
 
 @app.get("/")
-def root():
-    return FileResponse(os.path.join(_STATIC_DIR, "browse.html"))
+def root(request: Request):
+    return _og_page(request, "browse.html")
 
 @app.get("/browse")
 def browse_page(request: Request):
@@ -5771,8 +5779,21 @@ def dashboard_page():
     return FileResponse(os.path.join(_STATIC_DIR, "dashboard.html"))
 
 @app.get("/day")
-def day_page():
-    return FileResponse(os.path.join(_STATIC_DIR, "day.html"))
+def day_page(request: Request, date: Optional[str] = None, jurisdiction: str = 'US'):
+    base = day_share.base_url(request)
+    s = day_share.summarize(get_day, date, jurisdiction) if date else None
+    if s:
+        q = urlencode({'date': date, 'jurisdiction': jurisdiction})
+        return _og_page(request, "day.html", day_share.day_meta(base, s, jurisdiction, q))
+    return _og_page(request, "day.html")
+
+@app.get("/day/og.png")
+def day_og_image(date: str, jurisdiction: str = 'US'):
+    s = day_share.summarize(get_day, date, jurisdiction)
+    if not s:
+        raise HTTPException(404, "No such day")
+    return Response(day_share.card_for(s), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 @app.get("/alleluias")
 def alleluias_page():

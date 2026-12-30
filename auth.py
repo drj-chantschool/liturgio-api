@@ -70,7 +70,7 @@ _TOKEN_TOUCH_EVERY = 5 * 60
 # Everything else is refused server-side (the nav links are hidden client-side).
 # Widen the lists here when more pages open up to them.
 FULL_LEVEL = WRITE_LEVEL
-LIMITED_PAGES = {'/', '/browse', '/day', '/profile'}
+LIMITED_PAGES = {'/', '/browse', '/day', '/day/og.png', '/profile'}
 LIMITED_API_EXACT = {
     '/api/me', '/api/me/profile', '/api/browse', '/api/browse/facets', '/api/chant_by_uuid',
 }
@@ -86,7 +86,7 @@ ADMIN_API = '/api/admin/'
 # The Chant Browser and Day View are public: what a visitor who isn't signed in
 # may GET. Which chants and books the answers contain is up to access.py.
 ANON_PATHS = {
-    '/', '/browse', '/day',
+    '/', '/browse', '/day', '/day/og.png',
     '/api/browse', '/api/browse/facets', '/api/chant_by_uuid',
     '/static/auth.js', '/static/chant-render.js',
     '/static/browse.css', '/static/browse.js', '/static/day.css', '/static/day.js',
