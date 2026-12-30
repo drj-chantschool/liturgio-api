@@ -68,3 +68,5 @@
   color: #a03030;
 }
 #request-msg.ok { color: #2f6b3a; }
+
+#login-form .home-btn, #request-form .home-btn { text-align: center; margin-top: 0.2rem; }

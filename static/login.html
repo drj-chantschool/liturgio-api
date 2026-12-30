@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Liturgio — Sign in</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/login.css">
+  <link rel="stylesheet" href="/static/style.css?v=6">
+  <link rel="stylesheet" href="/static/login.css?v=2">
   <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
@@ -13,7 +13,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>Liturgio</h1>
+    <h1><a class="home-link" href="/" title="Home">Liturgio</a></h1>
   </header>
 
   <main id="login-main">
@@ -28,6 +28,7 @@
       <div id="login-error" role="alert" hidden></div>
       <button type="submit" class="btn-primary" id="login-submit">Sign in</button>
       <button type="button" class="link-btn" id="show-request">Request an account</button>
+      <a class="link-btn home-btn" href="/">Home</a>
     </form>
 
     <form id="request-form" autocomplete="on" hidden>
@@ -48,6 +49,7 @@
       <div id="request-msg" role="alert" hidden></div>
       <button type="submit" class="btn-primary" id="request-submit">Send request</button>
       <button type="button" class="link-btn" id="show-login">Back to sign in</button>
+      <a class="link-btn home-btn" href="/">Home</a>
     </form>
   </main>
 </div>

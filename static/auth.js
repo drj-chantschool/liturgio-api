@@ -55,6 +55,14 @@
       h1.textContent = first;
       h1.append(el('span', 'h1-sub', ' — ' + rest.join(' — ')));
     }
+    // The title in the upper left is a Home link (/ = Chant Browser).
+    if (h1 && !h1.querySelector('a.home-link')) {
+      const home = el('a', 'home-link');
+      home.href = '/';
+      home.title = 'Home';
+      home.append(...h1.childNodes);
+      h1.append(home);
+    }
 
     const badge = el('div');
     badge.id = 'auth-badge';
