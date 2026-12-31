@@ -1084,7 +1084,7 @@ _DAY_PARTS_SQL = """
         AND (lps.wknum_mod_4 IS NULL OR lps.wknum_mod_4 = MOD(:wknum, 4))
         AND (lps.wknum_mod_2 IS NULL OR lps.wknum_mod_2 = MOD(:wknum, 2))
         AND (lps.cycle_wkday IS NULL OR lps.cycle_wkday = :cycle_wk)
-        AND (lps.cycle_sun   IS NULL OR lps.cycle_sun   = :cycle_sun)
+        AND (lps.cycle_sun   IS NULL OR MOD(lps.cycle_sun, 3) = MOD(:cycle_sun, 3))
         AND (lps.wkday       IS NULL OR lps.wkday       = :wkday)
         -- Rank-conditioned assignments (Office: "in memoriis", "in sollemnitatibus"),
         -- keyed on the effective rank and its class (see _lps_rank_codes).
@@ -4762,7 +4762,7 @@ def epoch_composition_data(
                     # default. Use the requested cycle's rows when the slug has
                     # any, otherwise the default rows — never another cycle's.
                     if cycle_sun is not None:
-                        cyc = [r for r in t_rows if r['cycle_sun'] == cycle_sun]
+                        cyc = [r for r in t_rows if r['cycle_sun'] is not None and r['cycle_sun'] % 3 == cycle_sun % 3]
                     elif cycle_wkday is not None:
                         cyc = [r for r in t_rows if r['cycle_wkday'] == cycle_wkday]
                     else:
@@ -4807,7 +4807,7 @@ def epoch_composition_data(
                 cycle_clause = ''
                 cycle_params: dict = {}
                 if cycle_sun is not None:
-                    cycle_clause = 'AND lps.cycle_sun = :cycle_sun'
+                    cycle_clause = 'AND MOD(lps.cycle_sun, 3) = MOD(:cycle_sun, 3)'
                     cycle_params['cycle_sun'] = cycle_sun
                 elif cycle_wkday is not None:
                     cycle_clause = 'AND lps.cycle_wkday = :cycle_wkday'
