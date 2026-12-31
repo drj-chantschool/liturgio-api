@@ -199,12 +199,6 @@ def render_card(long_date: str, feast: str, rank: str, chants: Tuple[Tuple[str, 
     else:
         d.text((M, 470), TAGLINE, font=_font(True, 34), fill=_MUTED)
 
-    # staff along the foot, a gold punctum stepping across it
-    for sy in (562, 578, 594, 610):
-        d.line([(M, sy), (W - M, sy)], fill=_BROWN, width=2)
-    for x, sy in [(900, 578), (944, 562), (988, 578), (1032, 594), (1076, 578)]:
-        d.rectangle([x, sy - 8, x + 18, sy + 8], fill=_GOLD)
-
     import io
     buf = io.BytesIO()
     img.save(buf, 'PNG', optimize=True)
