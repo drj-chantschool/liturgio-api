@@ -76,6 +76,8 @@ function escHtml(s) {
 async function loadDay() {
   const dateStr = toDateInputValue(state.date);
   dateInput.value = dateStr;
+  // Keep the address bar shareable: copying it gives a link to this day.
+  history.replaceState(null, '', `?date=${dateStr}&jurisdiction=${encodeURIComponent(state.jurisdiction)}`);
   dateDisplay.textContent = formatLongDate(state.date);
 
   loadingEl.hidden = false;

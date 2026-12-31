@@ -13,6 +13,7 @@ import functools
 import html
 import os
 import re
+from zoneinfo import ZoneInfo
 from typing import Callable, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
@@ -28,7 +29,6 @@ _PARTS = ('in', 'gr', 'al', 'tr', 'of', 'co')
 _MAX_CHANTS = 5
 
 SITE = 'Liturgio'
-TAGLINE = 'Gregorian chant, day by day'
 GENERIC_DESC = 'Browse the chants of the liturgical year.'
 
 # Theme shared with static/icons/favicon.svg and og-image.png.
@@ -111,7 +111,7 @@ def meta_tags(base: str, *, title: str, description: str, image: str, url: Optio
 
 
 def generic_meta(base: str) -> str:
-    return meta_tags(base, title=f'{SITE} — {TAGLINE}', description=GENERIC_DESC,
+    return meta_tags(base, title=SITE, description=GENERIC_DESC,
                      image=f'{base}/static/icons/og-image.png')
 
 
@@ -196,8 +196,6 @@ def render_card(long_date: str, feast: str, rank: str, chants: Tuple[Tuple[str, 
             d.text((M, y + 5), label.upper(), font=_font(False, 19, 700), fill=_BROWN)
             d.text((M + 210, y - 4), _clip(d, title, t_f, TW - 210), font=t_f, fill=_CREAM)
             y += 40
-    else:
-        d.text((M, 470), TAGLINE, font=_font(True, 34), fill=_MUTED)
 
     import io
     buf = io.BytesIO()
@@ -207,3 +205,11 @@ def render_card(long_date: str, feast: str, rank: str, chants: Tuple[Tuple[str, 
 
 def card_for(s: dict) -> bytes:
     return render_card(s['long_date'], s['feast'], s['rank'] or '', tuple(s['chants']))
+
+
+def today() -> str:
+    """Today's date in the parish's time zone (the server runs on UTC)."""
+    try:
+        return datetime.datetime.now(ZoneInfo('America/Chicago')).date().isoformat()
+    except Exception:
+        return datetime.date.today().isoformat()

@@ -5781,7 +5781,9 @@ def dashboard_page():
 @app.get("/day")
 def day_page(request: Request, date: Optional[str] = None, jurisdiction: str = 'US'):
     base = day_share.base_url(request)
-    s = day_share.summarize(get_day, date, jurisdiction) if date else None
+    # A bare /day previews today, so a link copied without a date still gets a day card.
+    date = date or day_share.today()
+    s = day_share.summarize(get_day, date, jurisdiction)
     if s:
         q = urlencode({'date': date, 'jurisdiction': jurisdiction})
         return _og_page(request, "day.html", day_share.day_meta(base, s, jurisdiction, q))
