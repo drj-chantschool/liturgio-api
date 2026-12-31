@@ -149,7 +149,8 @@ def _gregobase(a: Allowed, schema: str) -> str:
 _CONDITIONS = {
     'chants': lambda a, schema: _in('origin_source', a.sources),
     'gregobase_chants': _gregobase,
-    'gregobase_chants_texts': _gregobase,
+    'chants_texts': lambda a, schema: (
+        f"chant_uuid IN (SELECT chant_uuid FROM `{schema}`.`chants` WHERE {_in('origin_source', a.sources)})"),
     'books': _by_book,
     'book_toc': _by_book,
     'chant_indices': _by_book,

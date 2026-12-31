@@ -2042,7 +2042,7 @@ def similar_lit_part_sources(
         FROM lit_part_sources lps
         JOIN service_part sp ON sp.part_id = lps.part_id
         LEFT JOIN lit_epoch le ON le.slug = lps.lit_epoch_slug
-        LEFT JOIN gregobase_chants_texts gct ON lps.chant_uuid = CONCAT('gregobase:', gct.id)
+        LEFT JOIN chants_texts gct ON gct.chant_uuid = lps.chant_uuid
         LEFT JOIN p_translation_source pts ON pts.translation_source_code = lps.translation_source_code
         WHERE lps.vernacular_text IS NOT NULL
     """)
@@ -3978,7 +3978,7 @@ def gregobase_chants_in_group(group_id: int):
 _U = "utf8mb4_0900_ai_ci"
 
 def _u(expr: str) -> str:
-    """gregobase_chants_texts is utf8mb3_unicode_ci; fold it to chants' collation."""
+    """Fold an expression to chants' collation (chants_texts already shares it)."""
     return f"CONVERT({expr} USING utf8mb4) COLLATE {_U}"
 
 # chants.office_part holds both gregobase codes and (local chants) full Latin names.
@@ -4021,8 +4021,7 @@ def _browse_ctes(q: str, match: str, part: Optional[str], mode: Optional[str],
     v = every chant version; f = versions passing the filters (with gkey);
     ug = keys of groups with any version assigned in lit_part_sources."""
     text_g = f"{_u('t.text_decode')} AS body" if with_text else "NULL AS body"
-    text_join = ("LEFT JOIN gregobase_chants_texts t ON lc.origin_source = 'GREGOBASE' "
-                 "AND t.id = CAST(lc.origin_id AS UNSIGNED)") if with_text else ""
+    text_join = "LEFT JOIN chants_texts t ON t.chant_uuid = lc.chant_uuid" if with_text else ""
     conds, params = [], {}
     q = (q or '').strip()
     if q:
@@ -4158,7 +4157,7 @@ def browse_chants(
 ):
     """Chant groups whose versions match the filters. `match=prefix` matches the
     incipit's start; `match=text` needs every word somewhere in the chant text
-    (gregobase_chants_texts; local chants fall back to their incipit)."""
+    (chants_texts; a chant with no text falls back to its incipit)."""
     ctes, params = _browse_ctes(q, match, part, mode, used, with_text=(match == 'text'))
     params.update(limit=limit, offset=offset)
     sql = text(ctes + f"""
@@ -4745,8 +4744,8 @@ def epoch_composition_data(
                         FROM lit_part_sources lps
                         JOIN service_part sp ON sp.part_id = lps.part_id
                         LEFT JOIN lit_epoch le ON le.slug = lps.lit_epoch_slug
-                        LEFT JOIN gregobase_chants_texts gct
-                               ON lps.chant_uuid = CONCAT('gregobase:', gct.id)
+                        LEFT JOIN chants_texts gct
+                               ON gct.chant_uuid = lps.chant_uuid
                         LEFT JOIN p_translation_source pts
                                ON pts.translation_source_code = lps.translation_source_code
                         WHERE lps.lit_epoch_slug = :try_slug
@@ -4853,8 +4852,8 @@ def epoch_composition_data(
                         LEFT JOIN p_translation_source pts
                                ON pts.translation_source_code = lps.translation_source_code
                         LEFT JOIN chants ch ON ch.chant_uuid = lps.chant_uuid
-                        LEFT JOIN gregobase_chants_texts gct
-                               ON lps.chant_uuid = CONCAT('gregobase:', gct.id)
+                        LEFT JOIN chants_texts gct
+                               ON gct.chant_uuid = lps.chant_uuid
                         WHERE lps.lit_epoch_slug = :try_slug
                           AND sp.part_code = :part
                           AND lps.assignment_authority_code = :csrc

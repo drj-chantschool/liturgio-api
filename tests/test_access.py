@@ -55,6 +55,11 @@ def test_unrestrictable_statements_are_refused(sql):
         restrict(sql, GR, 's')
 
 
+def test_chant_texts_follow_their_chants_source():
+    assert "origin_source IN ('GREGOBASE')" in restrict('SELECT text_decode FROM chants_texts', GR, 's')
+    assert 'FALSE' in restrict('SELECT text_decode FROM chants_texts', NOTHING, 's')
+
+
 def test_unprotected_statements_are_untouched():
     for sql in ('SELECT * FROM chant_group', 'SELECT * FROM gregobase_chant_sources'):
         assert restrict(sql, NOTHING, 's') == sql
